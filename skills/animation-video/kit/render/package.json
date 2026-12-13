@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Deterministischer Bild-Renderer des Baukastens animation-video (Headless-Chromium, Bild = f(t))",
+  "description": "Deterministic frame renderer of the animation-video kit (headless Chromium, frame = f(t))",
   "dependencies": {
     "playwright": "1.61.0"
   }

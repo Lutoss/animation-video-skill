@@ -1,0 +1,85 @@
+{
+ "note": "Axes of the look draw (film.py look). Every value can be built with HTML, CSS, SVG, canvas and the engine and keeps the fixed rules from references\\picture.md (contrast 4.5 to 1, minimum font size, margins, reading time). As of 2026-12-13.",
+ "axes": {
+  "ground": [
+   {"id": "warm_paper", "name": "Warm paper", "description": "An off-white, warm light as the ground; ink a warm dark instead of black."},
+   {"id": "deep_night", "name": "Deep night", "description": "Almost black blue or green as the ground, light text; contrast stays at least 4.5 to 1."},
+   {"id": "solid_per_act", "name": "Solid colour per act", "description": "Each act on a strong solid colour (for example ultramarine, mustard, brick); the change of surface marks the act, text black or white depending on contrast."},
+   {"id": "cool_white", "name": "Cool white", "description": "Neutral to cool white like a data sheet or a lab, ink a cool dark grey."},
+   {"id": "slate", "name": "Slate board", "description": "Matte anthracite or chalkboard green, text and lines light like chalk."},
+   {"id": "kraft_board", "name": "Kraft board", "description": "A medium sand to cardboard tone as the ground, text in a dark brownish black, light surfaces as if pasted on."},
+   {"id": "soft_gradient", "name": "Soft gradient", "description": "One large, slow gradient between two neighbouring tones as the ground; justified as an idea in look.md, text sits on the calm part."},
+   {"id": "split_field", "name": "Split field", "description": "The frame is split into two hard colour fields (light and dark), content moves between the fields."}
+  ],
+  "palette": [
+   {"id": "one_accent", "name": "One accent", "description": "Neutral tones plus exactly one accent that only marks what counts right now."},
+   {"id": "complementary_pair", "name": "Complementary pair", "description": "Two opposite colours (for example orange and blue) weighted equally, alternating for two sides of a thing; every colour that carries text or sits behind text keeps at least 4.5 to 1 against the ground or the text."},
+   {"id": "monochrome", "name": "Monochrome", "description": "A single hue in four to five lightness steps; hierarchy only through lightness."},
+   {"id": "black_white_signal", "name": "Black and white with a signal", "description": "Black, white and grey, plus one loud signal colour (for example neon yellow on black) only for the one most important thing; the signal colour keeps at least 4.5 to 1 against its ground, on white it needs a darker tone."},
+   {"id": "pastel", "name": "Pastel", "description": "Three to four light, desaturated surface tones; text on the pastel surfaces in a dark tone from the same set. Outside the surfaces, text is dark on a light ground and light on a dark ground."},
+   {"id": "process_colors", "name": "Process colours", "description": "Cyan, magenta, yellow as surfaces, mixed where they overlap (on a light ground mix-blend-mode multiply, on a dark ground screen); text in the opposite of the ground: black on a light ground, white on a dark ground."},
+   {"id": "earthy", "name": "Earth tones", "description": "Ochre, rust, olive and umber, muted; the accent is the lightest tone, not the most colourful."},
+   {"id": "neon", "name": "Neon colours", "description": "Two neon tones (for example cyan and magenta) as an accent pair; on a dark ground they may carry text, on a light ground they are saturated surfaces and text is in a dark tone. Glow only on dark surfaces and only if look.md justifies it as an idea."}
+  ],
+  "type": [
+   {"id": "grotesque_serif_quote", "name": "Grotesque with a serif quote", "description": "A grotesque carries everything, an italic serif line is the climax, mono for labels (works with the three kit families)."},
+   {"id": "mono_everything", "name": "One mono for everything", "description": "Titles, text and numbers in one monospace, hierarchy only through size and weight (JetBrains Mono from the kit)."},
+   {"id": "serif_carries", "name": "Serif carries the text", "description": "Serif for titles and text, grotesque only for small labels; in the kit for example Bitter for text (several weights, italics), Instrument Serif for titles, Instrument Sans for labels."},
+   {"id": "condensed_caps", "name": "Condensed caps as display", "description": "Titles in a condensed grotesque, capitals, wide tracking; text in normal width (in the kit for example Oswald, or Instrument Sans with font-stretch 75 %)."},
+   {"id": "one_grotesque", "name": "One grotesque, two weights", "description": "Exactly one family, contrast only through 400 and 700 and size, no second family."},
+   {"id": "display_face", "name": "Distinctive display face", "description": "An expressive display face for titles, grotesque for text; in the kit for example Fraunces (soft, with character) or Oswald (condensed, poster-like); any other free font with a licence file works too."},
+   {"id": "handwritten_notes", "name": "Handwriting for notes", "description": "Annotations, arrows and punchlines in a handwriting face, the rest grotesque; in the kit for example Caveat."},
+   {"id": "sturdy_slab", "name": "Slab serif, sturdy", "description": "A slab serif carries titles and text, robust and easy to read, italics for emphasis; in the kit for example Bitter."},
+   {"id": "type_as_image", "name": "Typography as image", "description": "A few words at display size fill the frame and are the graphic; at most three words per frame, margins still apply."}
+  ],
+  "shapes": [
+   {"id": "flat_geometry", "name": "Flat geometry", "description": "Circle, square, triangle as solid surfaces without outline."},
+   {"id": "line_drawing", "name": "Line drawing", "description": "Everything from lines of equal weight that draw themselves; surfaces only as the exception."},
+   {"id": "cards_interface", "name": "Cards and interface", "description": "Rounded cards, chips, terminal and windows as a recreation of an interface."},
+   {"id": "technical_drawing", "name": "Technical drawing", "description": "Dimension lines, axes, grids, dimension arrows, set squares as on a measurement sheet or a blueprint."},
+   {"id": "organic", "name": "Organic", "description": "Soft blobs, waves and curves, no right angles."},
+   {"id": "collage", "name": "Collage", "description": "Cut-out shapes with visible edges, scraps and offset layers (SVG masks or generated textures)."},
+   {"id": "pixel_grid", "name": "Pixel grid", "description": "Everything built from the squares of a coarse grid, shapes grow cell by cell."},
+   {"id": "pictograms", "name": "Pictograms", "description": "Uniform signs in the style of an isotype chart; quantities as rows of identical figures."}
+  ],
+  "composition": [
+   {"id": "left_edge", "name": "Left edge", "description": "All titles on one left edge, content to the right of it, plenty of air."},
+   {"id": "central", "name": "Central", "description": "One element in the centre of the frame, symmetrical, everything else steps back."},
+   {"id": "modular_grid", "name": "Modular grid", "description": "The frame is divided into 3 × 2 or 4 × 3 fields; content occupies fields and moves between them."},
+   {"id": "close_cropped", "name": "Close and large", "description": "One object fills the frame and may be cropped, text in the free corner inside the margins."},
+   {"id": "diagonal", "name": "Diagonal", "description": "The main axis runs at a slant from bottom left to top right, elements line up along it."},
+   {"id": "large_canvas", "name": "Large canvas", "description": "One world, much larger than the frame; every shot is a place on it."},
+   {"id": "side_by_side", "name": "Side by side", "description": "Two halves, left against right, every statement as a comparison."},
+   {"id": "deep_layers", "name": "Deep layers", "description": "Fore-, middle- and background with parallax, text on the middle layer."}
+  ],
+  "texture": [
+   {"id": "smooth", "name": "Smooth", "description": "No texture, clean vector surfaces."},
+   {"id": "paper_grain", "name": "Paper grain", "description": "Fine, seeded grain as a frame layer (Engine.grain); the web version then needs a bitrate cap."},
+   {"id": "halftone", "name": "Halftone", "description": "Surfaces made of halftone dots (SVG pattern), text stays solid."},
+   {"id": "hatching", "name": "Hatching", "description": "Surfaces made of parallel lines instead of solid colour, density shows weight."},
+   {"id": "boiled", "name": "Boiled", "description": "Outlines jitter twelve times per second (api.boil, api.wiggle), handmade; text does not jitter."},
+   {"id": "screen_lines", "name": "Screen lines", "description": "Fine scan lines or a pixel grid over the surfaces, a light vignette, no flicker."},
+   {"id": "hard_shadows", "name": "Hard shadows", "description": "Offset solid shadows under shapes and cards, no blur."}
+  ],
+  "motion": [
+   {"id": "calm", "name": "Calm", "description": "Soft entries (arrive), one thing at a time, hardly any camera."},
+   {"id": "springy", "name": "Springy", "description": "Overshoot and spring, elements jump in and settle."},
+   {"id": "hard_cuts", "name": "Hard cuts on the beat", "description": "Hardly any entry animation; states change on a cut, the rhythm comes from the cuts."},
+   {"id": "camera_move", "name": "Camera move", "description": "The camera travels through a world, transitions are movement instead of a fade."},
+   {"id": "morph", "name": "Morph", "description": "One element becomes the next (shape, colour, position) instead of leaving and arriving."},
+   {"id": "draw_on", "name": "Drawing on", "description": "Everything is drawn before your eyes, stroke by stroke, path by path."},
+   {"id": "kinetic_type", "name": "Kinetic typography", "description": "Words arrive, grow and stack to the rhythm of the speech; reading time still applies."},
+   {"id": "stop_motion", "name": "Stop motion", "description": "Movement in 8 or 12 held steps per second, slightly offset, computed from t."}
+  ],
+  "music": [
+   {"id": "felt_piano", "name": "Calm felt piano", "description": "Muted solo piano, 70 to 96 BPM, warm and thoughtful."},
+   {"id": "pizzicato", "name": "String pizzicato", "description": "Plucked strings and glockenspiel, 100 to 120 BPM, mischievous and light."},
+   {"id": "synth_pulse", "name": "Synth pulse", "description": "Arpeggiated synthesizer, bass and a muted drum machine, 110 to 125 BPM, driving forward."},
+   {"id": "percussion", "name": "Percussion only", "description": "Marimba, wood blocks and hand drum, 90 to 110 BPM, rhythmic, hardly any harmony."},
+   {"id": "ambient", "name": "Ambient pad", "description": "Synthesizer pads without a rhythm section, free around 60 to 75 BPM, floating, plenty of room for the voice."},
+   {"id": "chamber_winds", "name": "Chamber winds", "description": "Clarinet, bassoon and horn, 90 to 110 BPM, playful and matter-of-fact at once."},
+   {"id": "jazz_brushes", "name": "Jazz with brushes", "description": "Double bass, brushes on the drums, vibraphone, 80 to 100 BPM, relaxed swing."},
+   {"id": "no_music", "name": "No music", "description": "Only voice and a few sounds with a visible cause; the silence carries."}
+  ]
+ }
+}

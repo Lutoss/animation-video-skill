@@ -1,0 +1,28 @@
+{
+ "title": "Example lesson",
+ "language": "en",
+ "series": {"header": "Example course · Lesson 1"},
+ "segments": [
+  {"id": "title", "text": "This lesson shows every scene kind of the series once, built only as a preview without sound.",
+   "scene": {"kind": "title", "kicker": "Example course", "title": "All scene kinds", "subtitle": "Preview without sound"}},
+  {"id": "statement", "text": "A statement is one big sentence in which {hl}single words can be highlighted at their marker.",
+   "scene": {"kind": "statement", "kicker": "Statement", "sentence": "A customer does not buy a [method|hl|muted], they buy a result."}},
+  {"id": "term", "text": "{term}A term comes with {def}a definition in one sentence {ex}and an example from everyday life.",
+   "scene": {"kind": "term", "term": "Value proposition", "definition": "What changes for the customer, in one sentence.",
+             "example": "Orders arrive in the workshop right away.", "at": {"term": "term", "definition": "def", "example": "ex"}}},
+  {"id": "comparison", "text": "A comparison shows {left}the old on the left and {right}the new on the right, point by point side by side.",
+   "scene": {"kind": "comparison", "heading": "Before and after",
+             "left": {"head": "Technology", "at": "left", "items": ["Server", "Database"]},
+             "right": {"head": "Benefit", "at": "right", "items": ["Always reachable", "Nothing gets lost"]}}},
+  {"id": "list", "text": "A list builds up step by step: {p1}first, {p2}second and {p3}third, then the whole list stands in the frame.",
+   "scene": {"kind": "list", "heading": "Three steps", "points": [
+       {"text": "Name the problem", "at": "p1"}, {"text": "Show the result", "at": "p2"}, {"text": "Technology on request", "at": "p3"}]}},
+  {"id": "text", "text": "A text example comes as before and after. {old}First the old sentence, {new}then the new sentence next to it, which can be read at leisure.",
+   "scene": {"kind": "text_example", "text": "We use a scalable architecture.",
+             "marks": [{"word": "scalable architecture", "kind": "strike", "at": "old"}],
+             "after": {"text": "Your shop stays reachable even on sale day.", "at": "new", "marks": [{"word": "reachable"}]}}},
+  {"id": "rule", "text": "Finally comes the rule of thumb of this lesson. {rule}Benefit first, then technology. That holds in emails just as in conversations with customers.",
+   "scene": {"kind": "rule_of_thumb", "rule": "First the [benefit|rule], then the technology.", "extra": "Applies to emails and conversations.", "at": "rule"}},
+  {"id": "credits", "text": "", "duration": 3.0, "scene": {"kind": "credits", "lines": ["Example course"], "sources": ["Example without sources"]}}
+ ]
+}

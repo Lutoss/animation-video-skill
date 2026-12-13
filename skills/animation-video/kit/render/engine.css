@@ -1,0 +1,15 @@
+/* Base frame of the engine. engine.js sets the stage size from the script (--mw-width, --mw-height).
+   No CSS animations and no transitions: every state comes from renderFrame(t). */
+html, body { margin: 0; padding: 0; overflow: hidden; background: #000; }
+*, *::before, *::after, *::marker { box-sizing: border-box; animation: none !important; transition: none !important; }
+#stage { position: relative; width: var(--mw-width, 1920px); height: var(--mw-height, 1080px); overflow: hidden;
+  background: var(--ground, #f4f1ea); color: var(--ink, #1d1f24); -webkit-font-smoothing: antialiased; font-kerning: normal; }
+#under, #scenes, #over { position: absolute; inset: 0; }
+#scenes { isolation: isolate; }           /* fading with plus-lighter needs its own group */
+#over, #under { pointer-events: none; }
+.mw-scene { position: absolute; inset: 0; display: none; overflow: hidden; }
+.mw-layer { position: absolute; inset: 0; transform-origin: 50% 50%; }
+.mw-word { display: inline-block; white-space: pre; }
+.mw-edge { position: absolute; display: none; pointer-events: none; }
+.mw-ai { position: absolute; }
+.mw-grain { position: absolute; left: 0; top: 0; transform-origin: 0 0; }

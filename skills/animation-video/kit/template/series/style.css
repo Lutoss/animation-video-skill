@@ -1,0 +1,3 @@
+/* Series project: colors and font through the variables of render\series.css (--s-*) or these general variables.
+   Your own films bring their font as a file (@font-face, assets\fonts\). */
+:root { --ground: #f4f5f7; }

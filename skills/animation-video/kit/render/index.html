@@ -1,40 +1,41 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Film</title>
-<link rel="stylesheet" href="motor.css">
+<link rel="stylesheet" href="engine.css">
 </head>
 <body>
-<div id="buehne"><div id="unter"></div><div id="szenen"></div><div id="ueber"></div></div>
-<script src="motor.js"></script>
-<script src="pruefung.js"></script>
+<div id="stage"><div id="under"></div><div id="scenes"></div><div id="over"></div></div>
+<script src="engine.js"></script>
+<script src="checks.js"></script>
 <script>
-  // ?daten=<file-URL von out\_bau\daten.js>&projekt=<file-URL des Projektordners, mit / am Ende>
-  // Reihenfolge: Daten, (Serie: serie.css + serie.js), stil.css des Projekts, szenen.js des Projekts, Motor.start().
-  // Skriptfehler (auch in szenen.js beim Laden) mit Datei und Zeile festhalten
+  // ?data=<file URL of out\_build\data.js>&project=<file URL of the project folder, ending in />
+  // Order: data, (series: series.css + series.js), the project's style.css, the project's scenes.js, Engine.start().
+  // Record script errors (also in scenes.js while loading) with file and line
   window.addEventListener('error', e => {
-    if (!window.FEHLER) window.FEHLER = `${e.message} (${decodeURI(e.filename || '?').replace(/^.*\//, '')}:${e.lineno}:${e.colno})` + (e.error && e.error.stack ? '\n' + e.error.stack : '');
+    if (!window.ERROR) window.ERROR = `${e.message} (${decodeURI(e.filename || '?').replace(/^.*\//, '')}:${e.lineno}:${e.colno})` + (e.error && e.error.stack ? '\n' + e.error.stack : '');
   });
   (function () {
     const q = new URLSearchParams(location.search);
-    const projekt = q.get('projekt') || '';
-    const skript = src => new Promise((ok, fail) => {
+    const project = q.get('project') || '';
+    const script = src => new Promise((ok, fail) => {
       const s = document.createElement('script'); s.src = src; s.onload = ok;
-      s.onerror = () => fail(new Error('nicht geladen: ' + decodeURI(src))); document.body.appendChild(s);
+      s.onerror = () => fail(new Error('not loaded: ' + decodeURI(src))); document.body.appendChild(s);
     });
-    const stil = href => new Promise((ok, fail) => {
+    const style = href => new Promise((ok, fail) => {
       const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; l.onload = ok;
-      l.onerror = () => fail(new Error('nicht geladen: ' + decodeURI(href))); document.head.appendChild(l);
+      l.onerror = () => fail(new Error('not loaded: ' + decodeURI(href))); document.head.appendChild(l);
     });
     (async () => {
-      await skript(q.get('daten'));
-      const db = window.FILM.drehbuch;
-      if (db.serie) { await stil('serie.css'); await skript('serie.js'); }
-      await stil(projekt + 'stil.css');
-      if (window.FILM.hat_szenen !== false) await skript(projekt + 'szenen.js');
-      await window.Motor.start();
-    })().catch(e => { window.FEHLER = String(e && e.stack || e); console.error(window.FEHLER); });
+      await script(q.get('data'));
+      const db = window.FILM.script;
+      if (db.language) document.documentElement.lang = db.language;   // :lang() rules and hyphenation follow the film
+      if (db.series) { await style('series.css'); await script('series.js'); }
+      await style(project + 'style.css');
+      if (window.FILM.has_scenes !== false) await script(project + 'scenes.js');
+      await window.Engine.start();
+    })().catch(e => { window.ERROR = String(e && e.stack || e); console.error(window.ERROR); });
   })();
 </script>
 </body>

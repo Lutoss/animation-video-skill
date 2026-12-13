@@ -1,0 +1,11 @@
+{
+ "note": "Register of built looks. After delivery the lead enters the look here (the building agent supplies the line). film.py look draws no candidate that matches an entry in more than three axes.",
+ "looks": [
+  {"film": "Explainer animation-video", "date": "2026-12-11",
+   "ground": "warm_paper", "palette": "one_accent", "type": "grotesque_serif_quote", "shapes": "technical_drawing",
+   "composition": "left_edge", "texture": "paper_grain", "motion": "camera_move", "music": "felt_piano"},
+  {"film": "Explainer for a second project", "date": "2026-12-11",
+   "ground": "warm_paper", "palette": "complementary_pair", "type": "grotesque_serif_quote", "shapes": "cards_interface",
+   "composition": "left_edge", "texture": "paper_grain", "motion": "calm", "music": "felt_piano"}
+ ]
+}

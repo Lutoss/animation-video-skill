@@ -1,25 +1,29 @@
-"""film.py: der eine Befehl des Baukastens animation-video (nur Standardbibliothek, Python 3.12 und 3.14).
+"""film.py: the one command of the animation-video kit (standard library only, Python 3.12 and 3.14).
 
-  python -X utf8 film.py neu <zielordner> [--serie] [--ohne-npm] [--ueberschreiben]   Projekt aus vorlage\\ (Serie: vorlage\\serie\\)
-                                                        anlegen, Werkzeug kopieren, npm install
-  python -X utf8 werkzeug\\film.py vorschau             kostenlos: Drehbuch, geschätzte Zeitleiste (ton.py vorschau), Seitenprüfung, Bögen
-  python -X utf8 werkzeug\\film.py pruefen [--nur-seite] Seitenprüfung und Bögen mit der besten Zeitleiste; am vorhandenen MP4 die Endprüfung
-  python -X utf8 werkzeug\\film.py bild [--teile N]      Prüfung, paralleles Rendern, MP4 (+ ton.wav), Web-Fassung, Poster, Endprüfung, bau.json
-  python -X utf8 werkzeug\\film.py ton                   ton.py takes (bezahlt, Budget im Drehbuch) und ton.py zusammenbau
-  python -X utf8 werkzeug\\film.py alles                 ton, dann bild
-  python -X utf8 werkzeug\\film.py streifen <t> [dauer]  jedes Bild um t (Standard 0,5 s) als Streifen
-  python -X utf8 werkzeug\\film.py ausschnitt <t> <x> <y> [breite hoehe]   Ausschnitt in voller Auflösung
+  python -X utf8 film.py new <target> [--series] [--no-npm] [--overwrite]   create a project from template\\ (series:
+                                                        template\\series\\), copy the tools, npm install
+  python -X utf8 tools\\film.py look [--seed N] [--count 3] [--redraw]   free: look draw from look\\axes.json into look-draw.json
+  python -X utf8 tools\\film.py look --choose 1,3                     free: draws the choice among the candidates that carry
+  python -X utf8 tools\\film.py preview          free: script, estimated timeline (sound.py preview), page check, sheets
+  python -X utf8 tools\\film.py check [--page-only]   page check and sheets with the best timeline; final check on an existing MP4
+  python -X utf8 tools\\film.py render [--parts N]   checks, parallel rendering, MP4 (+ sound.wav), web version, poster, final check, build.json
+  python -X utf8 tools\\film.py sound            sound.py takes (paid, budget in the script) and sound.py assemble
+  python -X utf8 tools\\film.py all              sound, then render
+  python -X utf8 tools\\film.py strip <t> [duration]   every frame around t (default 0.5 s) as a strip
+  python -X utf8 tools\\film.py crop <t> <x> <y> [width height]   crop at full resolution
 
-Projektordner: --projekt <ordner>; sonst der Ordner über werkzeug\\ (wenn dort drehbuch.json liegt), sonst das aktuelle Verzeichnis.
-Ausgaben: out\\film.mp4, film_web.mp4, poster.jpg, bau.json; out\\pruefung\\ (Bögen, Streifen, bericht.md); out\\_bau\\ (Zwischenstände).
-Exit: 0 gut, 1 Prüfung rot oder Abbruch mit Grund.
+Project folder: --project <folder>; otherwise the folder above tools\\ (if script.json lies there), otherwise the current directory.
+Outputs: out\\film.mp4, film_web.mp4, poster.jpg, build.json; out\\review\\ (sheets, strips, report.md); out\\_build\\ (intermediate files).
+Exit: 0 good, 1 check red or aborted with a reason.
 """
 import argparse
 import json
 import math
 import operator
 import os
+import random
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -28,22 +32,31 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 RENDER = HERE / "render"
-TON = HERE / "ton" / "ton.py"
-VORLAGE = HERE / "vorlage"
-UEBERGAENGE = {"schnitt", "blende", "schub", "wisch", "iris", "zoom"}
-RICHTUNGEN = {"links", "rechts", "oben", "unten"}
-PRUEF_NAMEN = {"rand", "ueberlappung", "schrift", "ersatzschrift", "lesezeit", "leer_erstes_bild", "leer", "stand", "woerter", "rest", "schriftdatei", "messbar", "nur_canvas"}
-PRUEF_SCHWELLEN = {"rand", "min_schrift", "lesezeit_basis", "lesezeit_je_wort", "sichtbar_ab", "leer_max", "stand_max", "max_woerter", "raster", "ueberlappung", "aus"}
-# erlaubte Bereiche der Schwellen (raster: unten ein Bild, wird mit fps gesetzt)
-PRUEF_BEREICH = {"rand": (0, 0.3, "Anteil der kurzen Bildseite"), "min_schrift": (0.005, 0.2, "Anteil der kurzen Bildseite"),
-                 "lesezeit_basis": (0, 10, "Sekunden"), "lesezeit_je_wort": (0, 3, "Sekunden je Wort"),
-                 "sichtbar_ab": (0.05, 1, "Deckkraft"), "leer_max": (0.1, 60, "Sekunden"), "stand_max": (0.5, 600, "Sekunden"),
-                 "max_woerter": (1, 1000, "Wörter"), "raster": (0, 1, "Sekunden"), "ueberlappung": (0.01, 1, "Anteil der Zeilenhöhe")}
-BILDENDUNGEN ={".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".avif"}
-MARKE = re.compile(r"\{([^{}]*)\}")
+SOUND = HERE / "sound" / "sound.py"
+TEMPLATE = HERE / "template"
+LOOK = HERE / "look"
+LOOK_MIN_DIFFERENT, LOOK_MAX_SAME_REGISTER, LOOK_ATTEMPTS = 5, 3, 20000
+LOOK_LOCKED_AXES, LOOK_LOCKED_LAST = ("ground", "type", "music"), 2   # most visible axes: no value of the last two looks
+LOOK_REASONS = {"single": "only this one carries the idea", "lukas": "Lukas chose",
+                "agent": "agent's decision after the second draw, reasoning in look.md"}
+TRANSITIONS = {"cut", "fade", "push", "wipe", "iris", "zoom"}
+DIRECTIONS = {"left", "right", "up", "down"}
+CHECK_NAMES = {"margin", "overlap", "font_size", "fallback_font", "reading_time", "empty_first_frame", "empty", "still", "words", "leftover", "font_file", "measurable", "canvas_only"}
+CHECK_THRESHOLDS = {"margin", "min_font", "reading_base", "reading_per_word", "visible_from", "empty_max", "still_max", "max_words", "grid", "overlap", "off"}
+# allowed ranges of the thresholds (grid: the lower bound is one frame, set from fps)
+CHECK_RANGE = {"margin": (0, 0.3, "share of the short frame side"), "min_font": (0.005, 0.2, "share of the short frame side"),
+               "reading_base": (0, 10, "seconds"), "reading_per_word": (0, 3, "seconds per word"),
+               "visible_from": (0.05, 1, "opacity"), "empty_max": (0.1, 60, "seconds"), "still_max": (0.5, 600, "seconds"),
+               "max_words": (1, 1000, "words"), "grid": (0, 1, "seconds"), "overlap": (0.01, 1, "share of the line height")}
+IMAGE_SUFFIXES ={".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".avif"}
+MARKER = re.compile(r"\{([^{}]*)\}")
+# Free names that would collide with fixed English names (2026-12-13, Codex review 15): markers with the scene anchors
+# of engine.js timeAnchor, segment ids with the sum key in sound.json interpolated_words
+RESERVED_MARKERS = ("start", "visible", "end")
+RESERVED_SEGMENT_IDS = ("total",)
 
 
-class Abbruch(Exception):
+class Abort(Exception):
     pass
 
 
@@ -51,200 +64,204 @@ def say(*a):
     print(*a, flush=True)
 
 
-# ---------------------------------------------------------------- Projekt und Drehbuch
-def projekt_von(a):
-    if getattr(a, "projekt", None):
-        return Path(a.projekt).resolve()
-    if (HERE.parent / "drehbuch.json").exists():
+# ---------------------------------------------------------------- project and script
+def project_of(a):
+    if getattr(a, "project", None):
+        return Path(a.project).resolve()
+    if (HERE.parent / "script.json").exists():
         return HERE.parent
     return Path.cwd().resolve()
 
 
-def lade_drehbuch(p):
-    f = p / "drehbuch.json"
+def load_script(p):
+    f = p / "script.json"
     if not f.exists():
-        raise Abbruch(f"{f} fehlt (Projektordner richtig? --projekt <ordner>)")
+        raise Abort(f"{f} missing (right project folder? --project <folder>)")
     try:
         d = json.loads(f.read_text(encoding="utf-8"))
     except json.JSONDecodeError as e:
-        raise Abbruch(f"drehbuch.json ist kein gültiges JSON: {e}")
-    d.setdefault("titel", "Film")
-    d.setdefault("sprache", "de")
-    d.setdefault("breite", 1920)
-    d.setdefault("hoehe", 1080)
+        raise Abort(f"script.json is not valid JSON: {e}")
+    d.setdefault("title", "Film")
+    d.setdefault("language", "de")
+    d.setdefault("width", 1920)
+    d.setdefault("height", 1080)
     d.setdefault("fps", 30)
-    d.setdefault("ki_hinweis", "")
-    d.setdefault("segmente", [])
+    d.setdefault("ai_notice", "")
+    d.setdefault("segments", [])
     return d
 
 
-def spricht(s):
+def speaks(s):
     return bool((s.get("text") or "").strip())
 
 
-def pruefe_drehbuch(p, d):
+def check_script(p, d):
     f = []
-    for k in ("breite", "hoehe"):
+    for k in ("width", "height"):
         v = d[k]
         if not isinstance(v, int) or v < 64 or v % 2:
-            f.append(f"{k} = {v!r}: ganze gerade Zahl ab 64 nötig (yuv420p)")
+            f.append(f"{k} = {v!r}: whole even number from 64 needed (yuv420p)")
     if isinstance(d["fps"], bool) or not isinstance(d["fps"], int) or not 1 <= d["fps"] <= 120:
-        f.append(f"fps = {d['fps']!r}: ganze Zahl zwischen 1 und 120 (29,97 und andere gebrochene Raten werden nicht unterstützt)")
-    segs = d["segmente"]
+        f.append(f"fps = {d['fps']!r}: whole number between 1 and 120 (29.97 and other fractional rates are not supported)")
+    segs = d["segments"]
     if not segs:
-        f.append("segmente ist leer")
-    elif not segs[0].get("szene"):
-        f.append("das erste Segment braucht eine Szene")
-    ids, marken = set(), set()
+        f.append("segments is empty")
+    elif not segs[0].get("scene"):
+        f.append("the first segment needs a scene")
+    ids, markers = set(), set()
     for i, s in enumerate(segs):
         sid = s.get("id")
         if not sid or not re.fullmatch(r"[A-Za-z0-9_]+", str(sid)):
-            f.append(f"Segment {i + 1}: id {sid!r} fehlt oder enthält andere Zeichen als Buchstaben, Ziffern, _")
+            f.append(f"segment {i + 1}: id {sid!r} missing or contains characters other than letters, digits, _")
             continue
         if sid in ids:
-            f.append(f"{sid}: id doppelt")
+            f.append(f"{sid}: duplicate id")
+        if sid in RESERVED_SEGMENT_IDS:
+            f.append(f"{sid}: segment id is reserved (key of the sum in sound.json); choose another id")
         ids.add(sid)
-        if not spricht(s):
-            if not isinstance(s.get("dauer"), (int, float)) or s.get("dauer") <= 0:
-                f.append(f"{sid}: stummes Segment ohne positive 'dauer'")
-        for m in MARKE.findall(s.get("text") or ""):
+        if not speaks(s):
+            if not isinstance(s.get("duration"), (int, float)) or s.get("duration") <= 0:
+                f.append(f"{sid}: silent segment without a positive 'duration'")
+        for m in MARKER.findall(s.get("text") or ""):
             if not re.fullmatch(r"[A-Za-z0-9_]+", m):
-                f.append(f"{sid}: Marke {{{m}}} darf nur Buchstaben, Ziffern, _ enthalten")
-            elif m in marken:
-                f.append(f"{sid}: Marke {{{m}}} doppelt")
-            marken.add(m)
-        sz = s.get("szene")
-        if sz is not None:
-            if not isinstance(sz, dict) or not isinstance(sz.get("art"), str):
-                f.append(f"{sid}: szene braucht ein Feld 'art'")
+                f.append(f"{sid}: marker {{{m}}} may only contain letters, digits, _")
+            elif m in RESERVED_MARKERS:
+                f.append(f"{sid}: marker {{{m}}} is reserved (scene anchor {', '.join(RESERVED_MARKERS)} of the engine); choose another name, such as {{{m}_word}}")
+            elif m in markers:
+                f.append(f"{sid}: duplicate marker {{{m}}}")
+            markers.add(m)
+        sc = s.get("scene")
+        if sc is not None:
+            if not isinstance(sc, dict) or not isinstance(sc.get("kind"), str):
+                f.append(f"{sid}: scene needs a field 'kind'")
                 continue
-            ue = sz.get("uebergang")
-            if ue is not None:
-                art, richtung = (ue.split("-") + [None])[:2] if isinstance(ue, str) else (ue.get("art"), ue.get("richtung"))
-                if art not in UEBERGAENGE:
-                    f.append(f"{sid}: Übergang {art!r} gibt es nicht ({', '.join(sorted(UEBERGAENGE))})")
-                if richtung is not None and richtung not in RICHTUNGEN:
-                    f.append(f"{sid}: Richtung {richtung!r} gibt es nicht ({', '.join(sorted(RICHTUNGEN))})")
-    pr = d.get("pruefung") or {}
+            tr = sc.get("transition")
+            if tr is not None:
+                kind, direction = (tr.split("-") + [None])[:2] if isinstance(tr, str) else (tr.get("kind"), tr.get("direction"))
+                if kind not in TRANSITIONS:
+                    f.append(f"{sid}: transition {kind!r} does not exist ({', '.join(sorted(TRANSITIONS))})")
+                if direction is not None and direction not in DIRECTIONS:
+                    f.append(f"{sid}: direction {direction!r} does not exist ({', '.join(sorted(DIRECTIONS))})")
+    ch = d.get("checks") or {}
     fps_ok = isinstance(d["fps"], int) and not isinstance(d["fps"], bool) and d["fps"] > 0
-    for k in pr:
-        if k not in PRUEF_SCHWELLEN:
-            f.append(f"pruefung.{k} gibt es nicht ({', '.join(sorted(PRUEF_SCHWELLEN))})")
-        elif k != "aus":
-            v, (lo, hi, was) = pr[k], PRUEF_BEREICH[k]
-            if k == "raster" and fps_ok:
+    for k in ch:
+        if k not in CHECK_THRESHOLDS:
+            f.append(f"checks.{k} does not exist ({', '.join(sorted(CHECK_THRESHOLDS))})")
+        elif k != "off":
+            v, (lo, hi, what) = ch[k], CHECK_RANGE[k]
+            if k == "grid" and fps_ok:
                 lo = 1 / d["fps"]
             if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not lo - 1e-9 <= v <= hi:
-                f.append(f"pruefung.{k} = {v!r}: endliche Zahl von {lo:g} bis {hi:g} ({was})")
-    for k, grund in (pr.get("aus") or {}).items():
-        if k not in PRUEF_NAMEN:
-            f.append(f"pruefung.aus.{k} gibt es nicht ({', '.join(sorted(PRUEF_NAMEN))})")
-        elif not str(grund).strip():
-            f.append(f"pruefung.aus.{k}: Begründung fehlt")
-    if not d.get("serie") and not (p / "szenen.js").exists():
-        f.append("szenen.js fehlt (oder im Kopf \"serie\": true für die Szenenarten der Serie)")
-    if not (p / "stil.css").exists():
-        f.append("stil.css fehlt")
+                f.append(f"checks.{k} = {v!r}: finite number from {lo:g} to {hi:g} ({what})")
+    for k, reason in (ch.get("off") or {}).items():
+        if k not in CHECK_NAMES:
+            f.append(f"checks.off.{k} does not exist ({', '.join(sorted(CHECK_NAMES))})")
+        elif not str(reason).strip():
+            f.append(f"checks.off.{k}: reason missing")
+    if not d.get("series") and not (p / "scenes.js").exists():
+        f.append("scenes.js missing (or \"series\": true in the header for the series scene kinds)")
+    if not (p / "style.css").exists():
+        f.append("style.css missing")
     if f:
-        raise Abbruch("Drehbuch fehlerhaft:\n  " + "\n  ".join(f))
+        raise Abort("Script has errors:\n  " + "\n  ".join(f))
     return d
 
 
-def ton_aufruf(p, schritt):
-    if not TON.exists():
-        raise Abbruch(f"{TON} fehlt: der Ton-Teil des Baukastens ist nicht installiert")
-    r = subprocess.run([sys.executable, "-X", "utf8", str(TON), str(p), schritt])
+def sound_call(p, step):
+    if not SOUND.exists():
+        raise Abort(f"{SOUND} missing: the sound part of the kit is not installed")
+    r = subprocess.run([sys.executable, "-X", "utf8", str(SOUND), str(p), step])
     if r.returncode != 0:
-        raise Abbruch(f"ton.py {schritt} meldet Exit {r.returncode} (Grund steht oben)")
+        raise Abort(f"sound.py {step} reports exit {r.returncode} (reason above)")
 
 
-def zeitleiste(p, d, ton_bevorzugt):
-    """Fertige timeline.json (quelle ton oder lesetext) nur nach 'ton.py stand' = aktuell; sonst die Vorschau-Schätzung."""
-    tl_ton = p / "timeline.json"
-    if ton_bevorzugt and tl_ton.exists():
-        hinweis = f"ton.py zusammenbau neu ausführen: python -X utf8 \"{TON}\" \"{p}\" zusammenbau"
-        if not TON.exists():
-            raise Abbruch(f"{TON} fehlt: kann nicht prüfen, ob timeline.json zum Drehbuch passt")
-        r = subprocess.run([sys.executable, "-X", "utf8", str(TON), str(p), "stand"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+def timeline(p, d, prefer_sound):
+    """Finished timeline.json (source sound or reading_text) only after 'sound.py status' = current; otherwise the preview estimate."""
+    tl_sound = p / "timeline.json"
+    if prefer_sound and tl_sound.exists():
+        hint = f"run sound.py assemble again: python -X utf8 \"{SOUND}\" \"{p}\" assemble"
+        if not SOUND.exists():
+            raise Abort(f"{SOUND} missing: cannot check whether timeline.json matches the script")
+        r = subprocess.run([sys.executable, "-X", "utf8", str(SOUND), str(p), "status"], capture_output=True, text=True, encoding="utf-8", errors="replace")
         if r.returncode != 0:
-            zeile = (r.stderr.strip().splitlines() or [f"ton.py stand Exit {r.returncode}"])[-1]
-            raise Abbruch(f"timeline.json {zeile if zeile.startswith('veraltet') else 'nicht prüfbar: ' + zeile}; {hinweis}")
-        tl = json.loads(tl_ton.read_text(encoding="utf-8"))
-        if not isinstance(tl.get("stumm"), bool):
-            raise Abbruch(f"veraltet: timeline.json ohne Feld \"stumm\"; {hinweis}")
-        tl.setdefault("quelle", "ton")
+            line = (r.stderr.strip().splitlines() or [f"sound.py status exit {r.returncode}"])[-1]
+            raise Abort(f"timeline.json {line if line.startswith('stale') else 'not checkable: ' + line}; {hint}")
+        tl = json.loads(tl_sound.read_text(encoding="utf-8"))
+        if not isinstance(tl.get("silent"), bool):
+            raise Abort(f"stale: timeline.json without field \"silent\"; {hint}")
+        tl.setdefault("source", "sound")
         return tl
-    vor = p / "out" / "_bau" / "timeline_vorschau.json"
-    if TON.exists():
-        ton_aufruf(p, "vorschau")
-    elif vor.exists():
-        say(f"WARNUNG {TON} fehlt; nehme vorhandene {vor}")
+    pre = p / "out" / "_build" / "timeline_preview.json"
+    if SOUND.exists():
+        sound_call(p, "preview")
+    elif pre.exists():
+        say(f"WARNING {SOUND} missing; using existing {pre}")
     else:
-        raise Abbruch(f"{TON} fehlt und es gibt keine {vor}")
-    tl = json.loads(vor.read_text(encoding="utf-8"))
-    tl.setdefault("quelle", "vorschau")
+        raise Abort(f"{SOUND} missing and there is no {pre}")
+    tl = json.loads(pre.read_text(encoding="utf-8"))
+    tl.setdefault("source", "preview")
     return tl
 
 
-def ton_erwartet(tl):
-    """Ton nur bei fertiger Zeitleiste (quelle ton oder lesetext) mit "stumm": false; die Vorschau ist immer stumm."""
-    return tl.get("quelle") != "vorschau" and tl.get("stumm") is False
+def sound_expected(tl):
+    """Sound only with a finished timeline (source sound or reading_text) with "silent": false; the preview is always silent."""
+    return tl.get("source") != "preview" and tl.get("silent") is False
 
 
-def schreibe_daten(p, d, tl):
-    bau = p / "out" / "_bau"
-    bau.mkdir(parents=True, exist_ok=True)
-    bilder = {}
-    bd = p / "assets" / "bilder"
-    if bd.exists():
-        for f in sorted(bd.rglob("*")):
-            if f.suffix.lower() in BILDENDUNGEN:
-                bilder[f.relative_to(bd).as_posix()] = f.resolve().as_uri()
+def write_data(p, d, tl):
+    build = p / "out" / "_build"
+    build.mkdir(parents=True, exist_ok=True)
+    images = {}
+    idir = p / "assets" / "images"
+    if idir.exists():
+        for f in sorted(idir.rglob("*")):
+            if f.suffix.lower() in IMAGE_SUFFIXES:
+                images[f.relative_to(idir).as_posix()] = f.resolve().as_uri()
     tl = {k: v for k, v in tl.items() if not k.startswith("_")}
-    daten = {"drehbuch": d, "timeline": tl, "bilder": bilder, "hat_szenen": (p / "szenen.js").exists()}
-    f = bau / "daten.js"
-    f.write_text("window.FILM = " + json.dumps(daten, ensure_ascii=False) + ";\n", encoding="utf-8")
+    data = {"script": d, "timeline": tl, "images": images, "has_scenes": (p / "scenes.js").exists()}
+    f = build / "data.js"
+    f.write_text("window.FILM = " + json.dumps(data, ensure_ascii=False) + ";\n", encoding="utf-8")
     return f
 
 
-# ---------------------------------------------------------------- Node / Renderer
-def node_pruefen():
+# ---------------------------------------------------------------- Node / renderer
+def check_node():
     if not shutil.which("node"):
-        raise Abbruch("node fehlt im PATH (Node 22 installieren)")
+        raise Abort("node missing from PATH (install Node 22)")
     if not (RENDER / "node_modules" / "playwright").exists():
-        raise Abbruch(f"Playwright fehlt: cd \"{RENDER}\" && npm install")
+        raise Abort(f"Playwright missing: cd \"{RENDER}\" && npm install")
 
 
-def node(daten, p, *args, log=None):
-    return subprocess.Popen(["node", str(RENDER / "render.mjs"), str(daten), str(p), *map(str, args)], cwd=str(RENDER),
+def node(data, p, *args, log=None):
+    return subprocess.Popen(["node", str(RENDER / "render.mjs"), str(data), str(p), *map(str, args)], cwd=str(RENDER),
                             stdout=log, stderr=subprocess.STDOUT if log else None)
 
 
-def node_lauf(daten, p, *args, was="Renderer"):
-    rc = node(daten, p, *args).wait()
+def node_run(data, p, *args, what="Renderer"):
+    rc = node(data, p, *args).wait()
     if rc == 5:
-        raise Abbruch(f"{was}: Chromium fehlt. Einmal ausführen: cd \"{RENDER}\" && npx playwright install chromium")
+        raise Abort(f"{what}: Chromium missing. Run once: cd \"{RENDER}\" && npx playwright install chromium")
     if rc != 0:
-        raise Abbruch(f"{was}: render.mjs Exit {rc} ({ {2: 'Seitenfehler oder FFmpeg-Fehler', 3: 'Fehler in der Seite, Meldung mit Datei und Zeile steht oben', 4: 'Aufruf falsch'}.get(rc, 'unbekannt') })")
+        raise Abort(f"{what}: render.mjs exit {rc} ({ {2: 'page errors or FFmpeg error', 3: 'error in the page, message with file and line above', 4: 'wrong usage'}.get(rc, 'unknown') })")
 
 
-def seitenpruefung(p, daten, jedes_bild=False):
-    """jedes_bild (bild, pruefen): Rand, Schrift, Überlappung usw. auf jedem tatsächlichen Bild; sonst Raster (vorschau)"""
-    rp = p / "out" / "_bau" / "pruefung.json"
-    node_lauf(daten, p, "pruefen", rp, *(["jedes-bild"] if jedes_bild else []), was="Seitenprüfung")
+def page_check(p, data, every_frame=False):
+    """every_frame (render, check): margin, font size, overlap etc. on every actual frame; otherwise a grid (preview)"""
+    rp = p / "out" / "_build" / "checks.json"
+    node_run(data, p, "check", rp, *(["every-frame"] if every_frame else []), what="Page check")
     r = json.loads(rp.read_text(encoding="utf-8"))
-    say(f"Seitenprüfung: {r['proben']} Proben ({'jedes Bild' if jedes_bild else 'Raster ' + str(r['schwellen']['raster']) + ' s'}), "
-        f"{r['fehler']} Fehler, {r['warnungen']} Warnungen, {r['abgeschaltet']} abgeschaltet")
-    if r.get("stand_nicht_pruefbar"):
-        say(f"  HINWEIS Stillstand nicht prüfbar in {', '.join(r['stand_nicht_pruefbar'])}: jeBild ohne Rückgabewert (Signatur zurückgeben)")
+    say(f"Page check: {r['samples']} samples ({'every frame' if every_frame else 'grid ' + str(r['thresholds']['grid']) + ' s'}), "
+        f"{r['errors']} errors, {r['warnings']} warnings, {r['disabled']} disabled")
+    if r.get("still_unchecked"):
+        say(f"  NOTE Standstill not checkable in {', '.join(r['still_unchecked'])}: everyFrame without return value (return a signature)")
     if r.get("canvas"):
-        say(f"  HINWEIS Canvas in {', '.join(r['canvas'])}: Inhalt prüft niemand (Text gehört in HTML oder SVG)")
-    for m in r["meldungen"]:
-        z = f"  {m['stufe'].upper():12s} {m['pruefung']:16s} t={m['t']:7.2f}  {m['szene']:8s} {m['element']}: {m['wert']} (Schwelle {m['schwelle']}). {m['text']}"
-        if m.get("anzahl", 1) > 1:
-            z += f" [{m['anzahl']}×]"
-        if m.get("grund"):
-            z += f" Abgeschaltet: {m['grund']}"
+        say(f"  NOTE Canvas in {', '.join(r['canvas'])}: nobody checks its content (text belongs in HTML or SVG)")
+    for m in r["findings"]:
+        z = f"  {m['level'].upper():12s} {m['check']:16s} t={m['t']:7.2f}  {m['scene']:8s} {m['element']}: {m['value']} (threshold {m['threshold']}). {m['text']}"
+        if m.get("count", 1) > 1:
+            z += f" [{m['count']}×]"
+        if m.get("reason"):
+            z += f" Disabled: {m['reason']}"
         say(z)
     return r
 
@@ -253,127 +270,127 @@ def fr(t, fps):
     return round(round(t * fps) / fps, 4)
 
 
-AUTO_BOEGEN = ("bogen_", "streifen_wechsel", "handy_360px", "mp4_standbilder", "determinismus_t")
+AUTO_SHEETS = ("sheet_", "strip_change", "phone_360px", "mp4_stills", "determinism_t")
 
 
-def alt_wegraeumen(pr):
-    """Automatisch erzeugte Bögen des vorigen Laufs nach out\\pruefung\\_alt verschieben (nicht löschen; _alt hält genau
-    eine Vorgängerfassung). Von Hand erzeugte Streifen (streifen_t…) und Ausschnitte bleiben liegen."""
-    alt = pr / "_alt"
-    for f in pr.glob("*.png"):
-        if f.name.startswith(AUTO_BOEGEN):
-            alt.mkdir(exist_ok=True)
-            os.replace(f, alt / f.name)
+def move_old(rv):
+    """Move the automatically created sheets of the previous run to out\\review\\_old (not delete; _old holds exactly
+    one previous version). Strips made by hand (strip_t…) and crops stay."""
+    old = rv / "_old"
+    for f in rv.glob("*.png"):
+        if f.name.startswith(AUTO_SHEETS):
+            old.mkdir(exist_ok=True)
+            os.replace(f, old / f.name)
 
 
-def schluesselbilder(s, k, I, fps):
-    """Bildindizes eines Szenenbogens: erstes Bild, je Marke der gesetzte Zustand danach (ohne Marken: Bewegung und
-    gesetzt), Zwischenbilder bei Lücken über 3 s, letztes Bild. Ganzzahlige Bildindizes; Bild 0 und das letzte Bild des Films
-    gehören dazu."""
+def keyframes(s, k, I, fps):
+    """Frame indices of a scene sheet: first frame, per marker the settled state after it (without markers: motion and
+    settled), in-between frames for gaps over 3 s, last frame. Whole frame indices; frame 0 and the last frame of the film
+    belong to it."""
     N = round(I["total"] * fps)
-    n_a = 0 if k == 0 else min(N - 1, math.ceil(s["sichtbar"] * fps - 1e-6))
-    n_e = N - 1 if k == len(I["szenen"]) - 1 else max(n_a, math.ceil(s["ende"] * fps - 1e-6) - 1)
+    n_a = 0 if k == 0 else min(N - 1, math.ceil(s["visible"] * fps - 1e-6))
+    n_e = N - 1 if k == len(I["scenes"]) - 1 else max(n_a, math.ceil(s["end"] * fps - 1e-6) - 1)
     t_a, t_e = n_a / fps, n_e / fps
-    wahl = {n_a: "erstes Bild"}
-    wahl[n_e] = wahl[n_e] + " · letztes Bild" if n_e in wahl else "letztes Bild"
-    def setze(t, name, gemeinsam=False):
-        n = min(n_e, max(n_a, round(t * fps)))   # auf ein Bild der Szene begrenzt (Schlussmarke ohne Nachlauf: letztes Bild)
-        if n not in wahl:
-            wahl[n] = name
-        elif gemeinsam:                           # mehrere Marken am selben Bild: gemeinsam beschriften
-            wahl[n] += " · " + name
-    marken = s.get("marken") or []
-    for i, (name, tm) in enumerate(marken):
-        bis = next((m[1] for m in marken[i + 1:] if m[1] > tm + 1e-6), t_e)   # nächste Marke an einem späteren Wort
-        enden = [e for a, e in s.get("ein_enden", []) if tm - 0.05 <= a <= tm + 0.6]
-        setze(min(max(enden) + 0.05 if enden else tm + 0.5, bis - 0.5 / fps), f"nach {{{name}}}", gemeinsam=True)
-    if not marken:
-        setze(s["bewegung"], "Bewegung")
-        setze(s["gesetzt"], "gesetzt")
-    while True:                                   # Lücken über 3 s füllen
-        ns = sorted(wahl)
-        luecke = next(((a, b) for a, b in zip(ns, ns[1:]) if (b - a) / fps > 3.0), None)
-        if not luecke:
-            return [(n, wahl[n]) for n in ns]
-        wahl[(luecke[0] + luecke[1]) // 2] = "Zwischenbild"
+    pick = {n_a: "first frame"}
+    pick[n_e] = pick[n_e] + " · last frame" if n_e in pick else "last frame"
+    def put(t, name, shared=False):
+        n = min(n_e, max(n_a, round(t * fps)))   # limited to a frame of the scene (final marker without lead-out: last frame)
+        if n not in pick:
+            pick[n] = name
+        elif shared:                             # several markers on the same frame: label together
+            pick[n] += " · " + name
+    markers = s.get("markers") or []
+    for i, (name, tm) in enumerate(markers):
+        until = next((m[1] for m in markers[i + 1:] if m[1] > tm + 1e-6), t_e)   # next marker at a later word
+        ends = [e for a, e in s.get("enter_ends", []) if tm - 0.05 <= a <= tm + 0.6]
+        put(min(max(ends) + 0.05 if ends else tm + 0.5, until - 0.5 / fps), f"after {{{name}}}", shared=True)
+    if not markers:
+        put(s["motion"], "motion")
+        put(s["settled"], "settled")
+    while True:                                  # fill gaps over 3 s
+        ns = sorted(pick)
+        gap = next(((a, b) for a, b in zip(ns, ns[1:]) if (b - a) / fps > 3.0), None)
+        if not gap:
+            return [(n, pick[n]) for n in ns]
+        pick[(gap[0] + gap[1]) // 2] = "in-between"
 
 
-def boegen(p, daten, rep, fps):
+def sheets(p, data, rep, fps):
     I = rep["info"]
-    pr = p / "out" / "pruefung"
-    pr.mkdir(parents=True, exist_ok=True)
-    alt_wegraeumen(pr)
-    W, H = I["breite"], I["hoehe"]
+    rv = p / "out" / "review"
+    rv.mkdir(parents=True, exist_ok=True)
+    move_old(rv)
+    W, H = I["width"], I["height"]
     spec = []
-    lab = lambda sid, t, name: f"<b>{sid}</b> · {t:.2f} s · Bild {round(t * fps)} · {name}"
-    JE_BOGEN = 6                                  # 2 Spalten × 3 Reihen, Kacheln groß genug zum Lesen
-    for k, s in enumerate(I["szenen"]):
-        bilder = schluesselbilder(s, k, I, fps)
-        teile = [bilder[i:i + JE_BOGEN] for i in range(0, len(bilder), JE_BOGEN)]
-        for j, teil in enumerate(teile):
-            zus = f"_{j + 1}" if len(teile) > 1 else ""
-            spec.append({"datei": str(pr / f"bogen_{k + 1:02d}_{s['id']}{zus}_{teil[0][0] / fps:06.2f}-{teil[-1][0] / fps:06.2f}s.png"),
-                         "titel": f"Szene {k + 1} {s['id']} ({s['art']}): Schlüsselbilder" + (f", Teil {j + 1}/{len(teile)}" if zus else ""),
-                         "spalten": 2, "skala": 960 / W if W >= H else 480 / W,
-                         "kacheln": [{"t": n / fps, "label": lab(s["id"], n / fps, name)} for n, name in teil]})
+    lab = lambda sid, t, name: f"<b>{sid}</b> · {t:.2f} s · frame {round(t * fps)} · {name}"
+    PER_SHEET = 6                                # 2 columns × 3 rows, tiles large enough to read
+    for k, s in enumerate(I["scenes"]):
+        frames = keyframes(s, k, I, fps)
+        parts = [frames[i:i + PER_SHEET] for i in range(0, len(frames), PER_SHEET)]
+        for j, part in enumerate(parts):
+            suf = f"_{j + 1}" if len(parts) > 1 else ""
+            spec.append({"file": str(rv / f"sheet_{k + 1:02d}_{s['id']}{suf}_{part[0][0] / fps:06.2f}-{part[-1][0] / fps:06.2f}s.png"),
+                         "title": f"Scene {k + 1} {s['id']} ({s['kind']}): keyframes" + (f", part {j + 1}/{len(parts)}" if suf else ""),
+                         "columns": 2, "scale": 960 / W if W >= H else 480 / W,
+                         "tiles": [{"t": n / fps, "label": lab(s["id"], n / fps, name)} for n, name in part]})
         if k:
-            ue = s["ein"]
-            a = min(ue["grenze"] - 0.2, ue["von"] - 0.07)
-            b = max(ue["grenze"] + 0.2, ue["bis"] + 0.07)
+            tr = s["enter"]
+            a = min(tr["boundary"] - 0.2, tr["from"] - 0.07)
+            b = max(tr["boundary"] + 0.2, tr["to"] + 0.07)
             n0, n1 = max(0, round(a * fps)), min(round(I["total"] * fps) - 1, round(b * fps))
-            prev = I["szenen"][k - 1]["id"]
-            spec.append({"datei": str(pr / f"streifen_wechsel{k:02d}_{prev}-{s['id']}_{n0 / fps:06.2f}-{n1 / fps:06.2f}s.png"),
-                         "titel": f"Wechsel {k}: {prev} → {s['id']} ({ue['art']}, {ue['bis'] - ue['von']:.2f} s, Grenze {ue['grenze']:.2f} s), jedes Bild",
-                         "spalten": 6, "skala": 300 / W if W >= H else 200 / W,
-                         "kacheln": [{"t": n / fps, "label": lab(s["id"] if n / fps >= ue["grenze"] else prev, n / fps, "")} for n in range(n0, n1 + 1)]})
-    spec.append({"datei": str(pr / "handy_360px_schluesselbilder.png"), "titel": "Schlüsselbilder in Handybreite (360 px)",
-                 "spalten": 4, "skala": 360 / W,
-                 "kacheln": [{"t": fr(s["gesetzt"], fps), "label": lab(s["id"], fr(s["gesetzt"], fps), "gesetzt")} for s in I["szenen"]]})
-    sf = p / "out" / "_bau" / "boegen.json"
-    sf.write_text(json.dumps({"boegen": spec}, ensure_ascii=False), encoding="utf-8")
-    node_lauf(daten, p, "boegen", sf, was="Bögen")
-    return [Path(b["datei"]).name for b in spec]
+            prev = I["scenes"][k - 1]["id"]
+            spec.append({"file": str(rv / f"strip_change{k:02d}_{prev}-{s['id']}_{n0 / fps:06.2f}-{n1 / fps:06.2f}s.png"),
+                         "title": f"Change {k}: {prev} → {s['id']} ({tr['kind']}, {tr['to'] - tr['from']:.2f} s, boundary {tr['boundary']:.2f} s), every frame",
+                         "columns": 6, "scale": 300 / W if W >= H else 200 / W,
+                         "tiles": [{"t": n / fps, "label": lab(s["id"] if n / fps >= tr["boundary"] else prev, n / fps, "")} for n in range(n0, n1 + 1)]})
+    spec.append({"file": str(rv / "phone_360px_keyframes.png"), "title": "Keyframes at phone width (360 px)",
+                 "columns": 4, "scale": 360 / W,
+                 "tiles": [{"t": fr(s["settled"], fps), "label": lab(s["id"], fr(s["settled"], fps), "settled")} for s in I["scenes"]]})
+    sf = p / "out" / "_build" / "sheets.json"
+    sf.write_text(json.dumps({"sheets": spec}, ensure_ascii=False), encoding="utf-8")
+    node_run(data, p, "sheets", sf, what="Sheets")
+    return [Path(b["file"]).name for b in spec]
 
 
-# ---------------------------------------------------------------- FFmpeg-Hilfen
-def ff(*args, ausgabe=False):
+# ---------------------------------------------------------------- FFmpeg helpers
+def ff(*args, output=False):
     r = subprocess.run(["ffmpeg", "-hide_banner", "-y", *map(str, args)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
-        raise Abbruch(f"ffmpeg Exit {r.returncode}: {r.stderr.strip()[-600:]}")
-    return r.stderr if ausgabe else None
+        raise Abort(f"ffmpeg exit {r.returncode}: {r.stderr.strip()[-600:]}")
+    return r.stderr if output else None
 
 
 def ffprobe(mp4):
     r = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-show_streams", "-show_format", "-of", "json", str(mp4)],
                        capture_output=True, text=True, encoding="utf-8")
     if r.returncode != 0:
-        raise Abbruch(f"ffprobe: {r.stderr.strip()}")
+        raise Abort(f"ffprobe: {r.stderr.strip()}")
     return json.loads(r.stdout)
 
 
-VW, VH, VBLOCK = 480, 270, 30      # Vergleichsauflösung und Blockgröße (16 × 9 Blöcke)
-NAHT_ABWEICHUNG, NAHT_SPRUNG = 6.0, 3.0
-LAUTHEIT_ZIEL, LAUTHEIT_TOLERANZ, TRUE_PEAK_MAX = -16.0, 1.0, -1.0   # wie die Mischung des Ton-Teils
+VW, VH, VBLOCK = 480, 270, 30      # comparison resolution and block size (16 × 9 blocks)
+SEAM_DEVIATION, SEAM_JUMP = 6.0, 3.0
+LOUDNESS_TARGET, LOUDNESS_TOLERANCE, TRUE_PEAK_MAX = -16.0, 1.0, -1.0   # like the mix of the sound part
 
 
-def graubilder(quelle, nummern=None, w=VW, h=VH):
-    """Bilder als RGB-Bytes w×h×3 (Farbraum wie beim Abspielen): aus einem MP4 (nummern) oder aus einer Liste von PNG-Dateien."""
-    if nummern is not None:
-        sel = "+".join(f"eq(n\\,{n})" for n in nummern)
-        args = ["-i", str(quelle), "-vf", f"select='{sel}',scale={w}:{h}:flags=area,format=rgb24", "-fps_mode", "passthrough"]
+def gray_frames(source, numbers=None, w=VW, h=VH):
+    """Frames as RGB bytes w×h×3 (colour space as in playback): from an MP4 (numbers) or from a list of PNG files."""
+    if numbers is not None:
+        sel = "+".join(f"eq(n\\,{n})" for n in numbers)
+        args = ["-i", str(source), "-vf", f"select='{sel}',scale={w}:{h}:flags=area,format=rgb24", "-fps_mode", "passthrough"]
     else:
-        lst = Path(quelle[0]).parent / "_graue_liste.txt"
-        lst.write_text("".join(f"file '{Path(x).name}'\nduration 1\n" for x in quelle), encoding="utf-8")
+        lst = Path(source[0]).parent / "_gray_list.txt"
+        lst.write_text("".join(f"file '{Path(x).name}'\nduration 1\n" for x in source), encoding="utf-8")
         args = ["-f", "concat", "-safe", "0", "-i", str(lst), "-vf", f"scale={w}:{h}:flags=area,format=rgb24", "-fps_mode", "passthrough"]
     r = subprocess.run(["ffmpeg", "-hide_banner", "-v", "error", *args, "-f", "rawvideo", "-"], capture_output=True)
     if r.returncode != 0:
-        raise Abbruch("ffmpeg Graubilder: " + r.stderr.decode("utf-8", "replace")[-400:])
+        raise Abort("ffmpeg gray frames: " + r.stderr.decode("utf-8", "replace")[-400:])
     n = w * h * 3
     return [r.stdout[i:i + n] for i in range(0, len(r.stdout) - n + 1, n)]
 
 
 def diff(a, b, w=VW, h=VH, blk=VBLOCK):
-    """größte mittlere Abweichung eines Blocks (blk × blk Pixel, RGB, 0–255): findet auch örtlich kleine Unterschiede"""
+    """largest mean deviation of one block (blk × blk pixels, RGB, 0–255): also finds locally small differences"""
     best = 0.0
     for j in range(h // blk):
         for i in range(w // blk):
@@ -385,134 +402,137 @@ def diff(a, b, w=VW, h=VH, blk=VBLOCK):
     return best
 
 
-# ---------------------------------------------------------------- Endprüfung am MP4
-def endpruefung(p, daten, mp4, rep, d, tl, grenzen, mit_ton):
+# ---------------------------------------------------------------- final check on the MP4
+def final_check(p, data, mp4, rep, d, tl, boundaries, with_sound):
     I, fps = rep["info"], d["fps"]
-    erg = {"gemessen": {}, "fehler": [], "hinweise": []}
+    res = {"measured": {}, "errors": [], "notes": []}
+    vp = read_voice_profile(p, tl)   # voice warnings also machine-readable (Codex review 14)
+    if vp is not None:
+        res["voice_profile"] = {"file": "out/_build/voice-profile.json", **{k: vp[k] for k in ("ok", "evaluable", "warnings", "notes")}}
     N = round(tl["total"] * fps)
     pr = ffprobe(mp4)
     v = next(s for s in pr["streams"] if s["codec_type"] == "video")
     a = [s for s in pr["streams"] if s["codec_type"] == "audio"]
     num, den = map(int, v["r_frame_rate"].split("/"))
-    gem = {"codec": v["codec_name"], "breite": v["width"], "hoehe": v["height"], "fps": round(num / den, 3), "pix_fmt": v.get("pix_fmt"),
-           "bilder": int(v.get("nb_read_frames") or 0), "dauer_s": round(float(pr["format"]["duration"]), 3), "ton": bool(a),
-           "groesse_mb": round(int(pr["format"]["size"]) / 1e6, 2)}
-    erg["gemessen"]["ffprobe"] = gem
-    soll = {"codec": "h264", "breite": d["breite"], "hoehe": d["hoehe"], "pix_fmt": "yuv420p", "bilder": N}
-    for k, w in soll.items():
-        if gem[k] != w:
-            erg["fehler"].append(f"MP4 {k} = {gem[k]}, erwartet {w}")
-    if abs(gem["fps"] - fps) > 0.01:
-        erg["fehler"].append(f"MP4 fps = {gem['fps']}, erwartet {fps}")
-    if abs(gem["dauer_s"] - tl["total"]) > 1 / fps + 0.06:
-        erg["fehler"].append(f"MP4 dauert {gem['dauer_s']} s, Zeitleiste {tl['total']:.3f} s")
-    if gem["ton"] != mit_ton:
-        erg["fehler"].append(f"Tonspur {'vorhanden' if gem['ton'] else 'fehlt'}, erwartet {'Ton' if mit_ton else 'stumm'}")
-    # Lautheit im fertigen MP4: −16 LUFS ± 1,0 LU, True Peak höchstens −1,0 dBTP; fehlende Messwerte sind ein Fehler
-    if gem["ton"]:
-        s = ff("-nostats", "-i", mp4, "-filter_complex", "ebur128=peak=true", "-f", "null", "-", ausgabe=True)
+    got = {"codec": v["codec_name"], "width": v["width"], "height": v["height"], "fps": round(num / den, 3), "pix_fmt": v.get("pix_fmt"),
+           "frames": int(v.get("nb_read_frames") or 0), "duration_s": round(float(pr["format"]["duration"]), 3), "sound": bool(a),
+           "size_mb": round(int(pr["format"]["size"]) / 1e6, 2)}
+    res["measured"]["ffprobe"] = got
+    want = {"codec": "h264", "width": d["width"], "height": d["height"], "pix_fmt": "yuv420p", "frames": N}
+    for k, w in want.items():
+        if got[k] != w:
+            res["errors"].append(f"MP4 {k} = {got[k]}, expected {w}")
+    if abs(got["fps"] - fps) > 0.01:
+        res["errors"].append(f"MP4 fps = {got['fps']}, expected {fps}")
+    if abs(got["duration_s"] - tl["total"]) > 1 / fps + 0.06:
+        res["errors"].append(f"MP4 lasts {got['duration_s']} s, timeline {tl['total']:.3f} s")
+    if got["sound"] != with_sound:
+        res["errors"].append(f"Audio track {'present' if got['sound'] else 'missing'}, expected {'sound' if with_sound else 'silent'}")
+    # Loudness in the finished MP4: −16 LUFS ± 1.0 LU, true peak at most −1.0 dBTP; missing measurements are an error
+    if got["sound"]:
+        s = ff("-nostats", "-i", mp4, "-filter_complex", "ebur128=peak=true", "-f", "null", "-", output=True)
         i = re.findall(r"I:\s+(-?[\d.]+) LUFS", s)
         tp = re.findall(r"Peak:\s+(-?[\d.]+|-inf) dBFS", s)
-        L = {"integriert_lufs": float(i[-1]) if i else None, "true_peak_dbfs": float(tp[-1]) if tp and tp[-1] != "-inf" else None}
-        erg["gemessen"]["lautheit"] = L
-        if L["integriert_lufs"] is None or L["true_peak_dbfs"] is None:
-            erg["fehler"].append(f"Lautheit im MP4 nicht messbar (ebur128: {L})")
+        L = {"integrated_lufs": float(i[-1]) if i else None, "true_peak_dbfs": float(tp[-1]) if tp and tp[-1] != "-inf" else None}
+        res["measured"]["loudness"] = L
+        if L["integrated_lufs"] is None or L["true_peak_dbfs"] is None:
+            res["errors"].append(f"Loudness in the MP4 not measurable (ebur128: {L})")
         else:
-            if abs(L["integriert_lufs"] - LAUTHEIT_ZIEL) > LAUTHEIT_TOLERANZ:
-                erg["fehler"].append(f"Lautheit im MP4 {L['integriert_lufs']} LUFS, Ziel {LAUTHEIT_ZIEL} ± {LAUTHEIT_TOLERANZ} LU")
+            if abs(L["integrated_lufs"] - LOUDNESS_TARGET) > LOUDNESS_TOLERANCE:
+                res["errors"].append(f"Loudness in the MP4 {L['integrated_lufs']} LUFS, target {LOUDNESS_TARGET} ± {LOUDNESS_TOLERANCE} LU")
             if L["true_peak_dbfs"] > TRUE_PEAK_MAX:
-                erg["fehler"].append(f"True Peak im MP4 {L['true_peak_dbfs']} dBTP, höchstens {TRUE_PEAK_MAX} dBTP")
-    # Schwarz und Standbild (nur Bericht)
-    s = ff("-i", mp4, "-an", "-vf", "blackdetect=d=0.1:pix_th=0.10,freezedetect=n=-60dB:d=2", "-f", "null", "-", ausgabe=True)
-    schwarz = re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", s)
+                res["errors"].append(f"True peak in the MP4 {L['true_peak_dbfs']} dBTP, at most {TRUE_PEAK_MAX} dBTP")
+    # black and still frames (report only)
+    s = ff("-i", mp4, "-an", "-vf", "blackdetect=d=0.1:pix_th=0.10,freezedetect=n=-60dB:d=2", "-f", "null", "-", output=True)
+    black = re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", s)
     frz_s = re.findall(r"freeze_start: ([\d.]+)", s)
     frz_e = re.findall(r"freeze_end: ([\d.]+)", s)
-    erg["gemessen"]["schwarz"] = [[float(x), float(y)] for x, y in schwarz]
-    erg["gemessen"]["standbild_ab_2s"] = [[float(x), float(frz_e[i]) if i < len(frz_e) else gem["dauer_s"]] for i, x in enumerate(frz_s)]
-    # Nähte zwischen den Abschnitten: MP4-Bilder gegen frisch gerenderte Referenzbilder
-    nahte = []
-    ref_dir = p / "out" / "_bau" / "naht"
+    res["measured"]["black"] = [[float(x), float(y)] for x, y in black]
+    res["measured"]["still_from_2s"] = [[float(x), float(frz_e[i]) if i < len(frz_e) else got["duration_s"]] for i, x in enumerate(frz_s)]
+    # seams between the parts: MP4 frames against freshly rendered reference frames
+    seams = []
+    ref_dir = p / "out" / "_build" / "seam"
     ref_dir.mkdir(parents=True, exist_ok=True)
-    if grenzen is None:
-        erg["hinweise"].append("Nähte nicht geprüft: Abschnittsgrenzen unbekannt (out\\bau.json fehlt)")
-    for g in (grenzen or [])[1:-1]:
+    if boundaries is None:
+        res["notes"].append("Seams not checked: part boundaries unknown (out\\build.json missing)")
+    for g in (boundaries or [])[1:-1]:
         nums = [n for n in (g - 2, g - 1, g, g + 1) if 0 <= n < N]
-        spec = {"bilder": [{"t": n / fps, "datei": str(ref_dir / f"ref_{n:06d}.png")} for n in nums]}
+        spec = {"frames": [{"t": n / fps, "file": str(ref_dir / f"ref_{n:06d}.png")} for n in nums]}
         sf = ref_dir / "spec.json"
         sf.write_text(json.dumps(spec), encoding="utf-8")
-        node_lauf(daten, p, "bilder", sf, was="Naht-Referenz")
-        m = graubilder(mp4, nums)
-        r = graubilder([b["datei"] for b in spec["bilder"]])
+        node_run(data, p, "frames", sf, what="Seam reference")
+        m = gray_frames(mp4, nums)
+        r = gray_frames([b["file"] for b in spec["frames"]])
         if len(m) != len(nums) or len(r) != len(nums):
-            erg["fehler"].append(f"Naht bei Bild {g}: konnte nicht alle Bilder lesen")
+            res["errors"].append(f"Seam at frame {g}: could not read all frames")
             continue
-        abw = [round(diff(x, y), 2) for x, y in zip(m, r)]
-        sprung_mp4 = [round(diff(m[i], m[i + 1]), 2) for i in range(len(m) - 1)]
-        sprung_ref = [round(diff(r[i], r[i + 1]), 2) for i in range(len(r) - 1)]
-        # Schwellen (Blockabweichung 0–255): Kodierfehler lag im Testlauf bei 3,3–3,8; geänderte Schriftgröße 9,3; verschobenes Bild deutlich darüber
-        weicht = max(abw) > NAHT_ABWEICHUNG
-        springt = any(abs(x - y) > max(NAHT_SPRUNG, 0.25 * y) for x, y in zip(sprung_mp4, sprung_ref))
-        nahte.append({"bild": g, "t": round(g / fps, 3), "mp4_gegen_referenz": abw, "sprung_mp4": sprung_mp4, "sprung_referenz": sprung_ref, "ok": not (weicht or springt)})
-        if weicht:
-            erg["fehler"].append(f"Naht bei Bild {g} ({g / fps:.2f} s): MP4 weicht von der frisch gerenderten Referenz ab (Block-Abweichung {abw}, Schwelle {NAHT_ABWEICHUNG}): Abschnitt verschoben oder MP4 älter als der Quellstand")
-        elif springt:
-            erg["fehler"].append(f"Naht bei Bild {g} ({g / fps:.2f} s): Sprung, den die Nachbarbilder nicht erklären (MP4 {sprung_mp4}, Referenz {sprung_ref})")
-    erg["gemessen"]["naehte"] = nahte if grenzen is not None else None
-    # Standbilder aus dem MP4 selbst als Bogen
-    zeiten = [fr(s["gesetzt"], fps) for s in I["szenen"]]
-    nums = sorted({min(N - 1, round(t * fps)) for t in zeiten})
-    md = p / "out" / "_bau" / "mp4bilder"
+        dev = [round(diff(x, y), 2) for x, y in zip(m, r)]
+        jump_mp4 = [round(diff(m[i], m[i + 1]), 2) for i in range(len(m) - 1)]
+        jump_ref = [round(diff(r[i], r[i + 1]), 2) for i in range(len(r) - 1)]
+        # thresholds (block deviation 0–255): encoding error in the test run was 3.3–3.8; changed font size 9.3; shifted frame clearly above
+        deviates = max(dev) > SEAM_DEVIATION
+        jumps = any(abs(x - y) > max(SEAM_JUMP, 0.25 * y) for x, y in zip(jump_mp4, jump_ref))
+        seams.append({"frame": g, "t": round(g / fps, 3), "mp4_vs_reference": dev, "jump_mp4": jump_mp4, "jump_reference": jump_ref, "ok": not (deviates or jumps)})
+        if deviates:
+            res["errors"].append(f"Seam at frame {g} ({g / fps:.2f} s): MP4 deviates from the freshly rendered reference (block deviation {dev}, threshold {SEAM_DEVIATION}): part shifted or MP4 older than the source")
+        elif jumps:
+            res["errors"].append(f"Seam at frame {g} ({g / fps:.2f} s): jump the neighbouring frames do not explain (MP4 {jump_mp4}, reference {jump_ref})")
+    res["measured"]["seams"] = seams if boundaries is not None else None
+    # stills from the MP4 itself as a sheet
+    times = [fr(s["settled"], fps) for s in I["scenes"]]
+    nums = sorted({min(N - 1, round(t * fps)) for t in times})
+    md = p / "out" / "_build" / "mp4frames"
     md.mkdir(parents=True, exist_ok=True)
     sel = "+".join(f"eq(n\\,{n})" for n in nums)
     ff("-v", "error", "-i", mp4, "-vf", f"select='{sel}'", "-fps_mode", "passthrough", str(md / "mp4_%03d.png"))
-    W = d["breite"]
-    kach = [{"png": str(md / f"mp4_{i + 1:03d}.png"), "label": f"aus dem MP4 · {n / fps:.2f} s · Bild {n}", "anzeige_breite": 480 if W >= d["hoehe"] else 270}
-            for i, n in enumerate(nums)]
-    sf = p / "out" / "_bau" / "mp4bogen.json"
-    sf.write_text(json.dumps({"boegen": [{"datei": str(p / "out" / "pruefung" / "mp4_standbilder.png"), "titel": f"Standbilder aus {mp4.name}", "spalten": 4, "kacheln": kach}]}, ensure_ascii=False), encoding="utf-8")
-    node_lauf(daten, p, "boegen", sf, was="MP4-Bogen")
-    erg["gemessen"]["mp4_bogen"] = "out/pruefung/mp4_standbilder.png"
-    return erg
+    W = d["width"]
+    tiles = [{"png": str(md / f"mp4_{i + 1:03d}.png"), "label": f"from the MP4 · {n / fps:.2f} s · frame {n}", "display_width": 480 if W >= d["height"] else 270}
+             for i, n in enumerate(nums)]
+    sf = p / "out" / "_build" / "mp4sheet.json"
+    sf.write_text(json.dumps({"sheets": [{"file": str(p / "out" / "review" / "mp4_stills.png"), "title": f"Stills from {mp4.name}", "columns": 4, "tiles": tiles}]}, ensure_ascii=False), encoding="utf-8")
+    node_run(data, p, "sheets", sf, what="MP4 sheet")
+    res["measured"]["mp4_sheet"] = "out/review/mp4_stills.png"
+    return res
 
 
-def determinismus(p, daten, rep, fps):
-    """Bilder über die ganze Laufzeit: je Szene mindestens eins (gesetzt), dazu Bewegung, Übergangsmitte und ein
-    gleichmäßiges Raster; höchstens max(16, Szenenzahl + 8). Bei Abweichung Differenzbild und Bereich nach out\\pruefung."""
+def determinism(p, data, rep, fps):
+    """Frames over the whole running time: at least one per scene (settled), plus motion, middle of the transition and an
+    even grid; at most max(16, number of scenes + 8). On a difference, diff image and region into out\\review."""
     I = rep["info"]
     N = round(I["total"] * fps)
-    pflicht = {fr(s["gesetzt"], fps) for s in I["szenen"]}
+    required = {fr(s["settled"], fps) for s in I["scenes"]}
     rest = set()
-    for s in I["szenen"]:
-        rest.add(fr(s["bewegung"], fps))
-        if s["ein"] and s["ein"]["bis"] > s["ein"]["von"]:
-            rest.add(fr((s["ein"]["von"] + s["ein"]["bis"]) / 2, fps))
+    for s in I["scenes"]:
+        rest.add(fr(s["motion"], fps))
+        if s["enter"] and s["enter"]["to"] > s["enter"]["from"]:
+            rest.add(fr((s["enter"]["from"] + s["enter"]["to"]) / 2, fps))
     rest.update(fr(i * (N - 1) / 7 / fps, fps) for i in range(8))
-    rest = sorted(rest - pflicht)
-    platz = max(16, len(pflicht) + 8) - len(pflicht)
-    if len(rest) > platz:                         # gleichmäßig ausdünnen, Anfang und Ende bleiben
-        rest = [rest[round(i * (len(rest) - 1) / max(1, platz - 1))] for i in range(platz)]
-    ts = sorted(pflicht | set(rest))
-    out = p / "out" / "_bau" / "determinismus.json"
-    node_lauf(daten, p, "hash", out, ",".join(f"{t:.4f}" for t in ts), p / "out" / "pruefung", was="Determinismus")
+    rest = sorted(rest - required)
+    room = max(16, len(required) + 8) - len(required)
+    if len(rest) > room:                         # thin out evenly, start and end stay
+        rest = [rest[round(i * (len(rest) - 1) / max(1, room - 1))] for i in range(room)]
+    ts = sorted(required | set(rest))
+    out = p / "out" / "_build" / "determinism.json"
+    node_run(data, p, "hash", out, ",".join(f"{t:.4f}" for t in ts), p / "out" / "review", what="Determinism")
     return json.loads(out.read_text(encoding="utf-8"))
 
 
-# ---------------------------------------------------------------- Rendern
-def rendern(p, daten, d, tl, teile):
+# ---------------------------------------------------------------- rendering
+def render(p, data, d, tl, parts):
     fps = d["fps"]
     N = round(tl["total"] * fps)
-    if teile <= 0:
-        teile = max(1, min(4, (os.cpu_count() or 2) // 2, math.ceil(N / 90)))
-    teile = min(teile, N)
-    grenzen = [round(N * i / teile) for i in range(teile + 1)]
-    bau = p / "out" / "_bau"
+    if parts <= 0:
+        parts = max(1, min(4, (os.cpu_count() or 2) // 2, math.ceil(N / 90)))
+    parts = min(parts, N)
+    boundaries = [round(N * i / parts) for i in range(parts + 1)]
+    build = p / "out" / "_build"
     procs, files, logs = [], [], []
     t0 = time.time()
-    for i in range(teile):
-        f = bau / f"teil{i}.mp4"
-        lp = bau / f"teil{i}.log"
+    for i in range(parts):
+        f = build / f"part{i}.mp4"
+        lp = build / f"part{i}.log"
         log = open(lp, "w", encoding="utf-8")
-        procs.append((node(daten, p, "video", f, grenzen[i], grenzen[i + 1], log=log), log))
+        procs.append((node(data, p, "video", f, boundaries[i], boundaries[i + 1], log=log), log))
         files.append(f)
         logs.append(lp)
     bad = 0
@@ -522,287 +542,526 @@ def rendern(p, daten, d, tl, teile):
         log.close()
     dt = time.time() - t0
     if bad:
-        raise Abbruch(f"{bad} Renderabschnitt(e) fehlgeschlagen, Logs: {bau}\\teil*.log")
-    wieder = 0
+        raise Abort(f"{bad} render part(s) failed, logs: {build}\\part*.log")
+    reused = 0
     for lp in logs:
-        m = re.search(r"(\d+) wiederverwendet", lp.read_text(encoding="utf-8"))
-        wieder += int(m.group(1)) if m else 0
-    liste = bau / "teile.txt"
-    liste.write_text("".join(f"file '{f.name}'\n" for f in files), encoding="utf-8")
-    return liste, dt, grenzen, wieder, N
+        m = re.search(r"(\d+) reused", lp.read_text(encoding="utf-8"))
+        reused += int(m.group(1)) if m else 0
+    lst = build / "parts.txt"
+    lst.write_text("".join(f"file '{f.name}'\n" for f in files), encoding="utf-8")
+    return lst, dt, boundaries, reused, N
 
 
-# ---------------------------------------------------------------- Bericht
-def bericht(p, d, tl, rep, info, erg, det, boegen_liste):
-    z = [f"# Prüfbericht: {d['titel']}", "", f"Stand {time.strftime('%d.%m.%Y %H:%M')}; Zeitleiste {tl['quelle']} ({tl['total']:.2f} s); "
-         f"{d['breite']}×{d['hoehe']} bei {d['fps']} fps.", "", "## Gemessen (durch Code)", ""]
-    art = "jedes Bild" if rep.get("jedes_bild") else (f"Raster {rep['schwellen']['raster']} s plus 3 Proben nach jedem Szenenwechsel; "
-                                                     "Fehler von einem Bild Dauer zeigt nur der Streifen oder 'bild'/'pruefen' (jedes Bild)")
-    z.append(f"- Seitenprüfung: {rep['proben']} Proben ({art}), "
-             f"{rep['fehler']} Fehler, {rep['warnungen']} Warnungen, {rep['abgeschaltet']} abgeschaltet.")
-    for m in rep["meldungen"]:
-        z.append(f"  - {m['stufe']}: {m['pruefung']} bei {m['t']} s, {m['szene']}, {m['element']}: {m['wert']} (Schwelle {m['schwelle']})"
-                 + (f"; Begründung: {m['grund']}" if m.get("grund") else ""))
-    if erg:
-        g = erg["gemessen"]["ffprobe"]
-        z.append(f"- MP4 (ffprobe): {g['codec']}, {g['breite']}×{g['hoehe']}, {g['fps']} fps, {g['pix_fmt']}, {g['bilder']} Bilder, {g['dauer_s']} s, "
-                 f"{'mit Ton' if g['ton'] else 'stumm'}, {g['groesse_mb']} MB.")
-        if "lautheit" in erg["gemessen"]:
-            l = erg["gemessen"]["lautheit"]
-            z.append(f"- Lautheit (ebur128): {l['integriert_lufs']} LUFS integriert, True Peak {l['true_peak_dbfs']} dBFS. Gemessen, nicht gehört.")
+# ---------------------------------------------------------------- report
+def voice_profile_lines(p, tl):
+    """Warnings of the voice profile (sound.py assemble, out\\_build\\voice-profile.json) for report and console; only with a
+    finished timeline with voice and only if the measurement belongs to the same script state"""
+    vp = read_voice_profile(p, tl)
+    return vp["lines"] if vp else []
+
+
+def read_voice_profile(p, tl):
+    """Read out\\_build\\voice-profile.json without ever stopping the build: None without voice or file; otherwise {ok, evaluable,
+    warnings (count), notes (count), lines}. Read and format errors become "Voice profile not evaluable: …"."""
+    f = p / "out" / "_build" / "voice-profile.json"
+    if tl.get("source") != "sound" or not f.exists():
+        return None
+    empty = {"ok": False, "evaluable": False, "warnings": 0, "notes": 0}
+    try:
+        # first the state of the current sound build: if it reports the measurement as skipped, an older file does not count (14b)
+        sj = p / "out" / "_build" / "sound.json"
+        snd = json.loads(sj.read_text(encoding="utf-8")) if sj.exists() else {}
+        if isinstance(snd, dict) and snd.get("script_hash") == tl.get("script_hash") \
+                and isinstance(snd.get("voice_profile"), dict) and snd["voice_profile"].get("skipped"):
+            return {**empty, "ok": True, "lines": [f"- {snd['voice_profile']['skipped']}."]}
+        vp = json.loads(f.read_text(encoding="utf-8"))
+        if vp.get("script_hash") != tl.get("script_hash"):
+            return {**empty, "lines": ["- Voice profile: out/_build/voice-profile.json belongs to another script state (run sound.py <project> assemble again)."]}
+        if vp.get("skipped"):
+            return {**empty, "ok": True, "lines": [f"- {vp['skipped']}."]}
+        for k in ("takes", "warnings", "notes"):
+            if not isinstance(vp.get(k, []), list) or k == "takes" and k not in vp:
+                raise ValueError(f"{k} is not a list")
+        ws, ns = [w["text"] for w in vp.get("warnings", [])], [str(h) for h in vp.get("notes", [])]
+        lines = ([f"- Voice profile (out/_build/voice-profile.json): {len(vp['takes'])} takes, {len(ws)} warnings "
+                  "(tempo, pitch, jumps between neighbours of the same voice; measured, not heard)."]
+                 + [f"  - {h}" for h in ns] + [f"  - WARNING: {w}" for w in ws])
+        return {"ok": True, "evaluable": True, "warnings": len(ws), "notes": len(ns), "lines": lines}
+    except Exception as e:   # side measurement: never stop the build (Codex review 14, 2026-12-13)
+        return {**empty, "lines": [f"- Voice profile not evaluable: {type(e).__name__}: {e}"]}
+
+
+def report(p, d, tl, rep, info, res, det, sheet_list, note=None):
+    z = [f"# Check report: {d['title']}", "", f"As of {time.strftime('%Y-%m-%d %H:%M')}; timeline {tl['source']} ({tl['total']:.2f} s); "
+         f"{d['width']}×{d['height']} at {d['fps']} fps.", ""] + ([note, ""] if note else []) + ["## Measured (by code)", ""]
+    how = "every frame" if rep.get("every_frame") else (f"grid {rep['thresholds']['grid']} s plus 3 samples after every scene change; "
+                                                      "errors lasting one frame only show in the strip or in 'render'/'check' (every frame)")
+    z.append(f"- Page check: {rep['samples']} samples ({how}), "
+             f"{rep['errors']} errors, {rep['warnings']} warnings, {rep['disabled']} disabled.")
+    for m in rep["findings"]:
+        z.append(f"  - {m['level']}: {m['check']} at {m['t']} s, {m['scene']}, {m['element']}: {m['value']} (threshold {m['threshold']})"
+                 + (f"; reason: {m['reason']}" if m.get("reason") else ""))
+    z += voice_profile_lines(p, tl)
+    if res:
+        g = res["measured"]["ffprobe"]
+        z.append(f"- MP4 (ffprobe): {g['codec']}, {g['width']}×{g['height']}, {g['fps']} fps, {g['pix_fmt']}, {g['frames']} frames, {g['duration_s']} s, "
+                 f"{'with sound' if g['sound'] else 'silent'}, {g['size_mb']} MB.")
+        if "loudness" in res["measured"]:
+            l = res["measured"]["loudness"]
+            z.append(f"- Loudness (ebur128): {l['integrated_lufs']} LUFS integrated, true peak {l['true_peak_dbfs']} dBFS. Measured, not heard.")
         else:
-            z.append("- Lautheit: keine Tonspur, nicht gemessen.")
-        n = erg["gemessen"]["naehte"]
+            z.append("- Loudness: no audio track, not measured.")
+        n = res["measured"]["seams"]
         if n is None:
-            z.append("- Nähte nicht geprüft: Abschnittsgrenzen unbekannt (out/bau.json fehlt).")
+            z.append("- Seams not checked: part boundaries unknown (out/build.json missing).")
         else:
-            z.append(f"- Nähte der parallel gerenderten Abschnitte: {len(n)} geprüft, {sum(1 for x in n if not x['ok'])} auffällig "
-                     f"(MP4-Bilder gegen frisch gerenderte Referenz, je 4 Bilder).")
-        z.append(f"- Schwarzbild (blackdetect ≥ 0,1 s): {erg['gemessen']['schwarz'] or 'keins'}; Standbild (freezedetect ≥ 2 s): {erg['gemessen']['standbild_ab_2s'] or 'keins'} (nur Bericht).")
-        for f in erg["fehler"]:
-            z.append(f"  - FEHLER: {f}")
+            z.append(f"- Seams of the parts rendered in parallel: {len(n)} checked, {sum(1 for x in n if not x['ok'])} conspicuous "
+                     f"(MP4 frames against freshly rendered reference, 4 frames each).")
+        z.append(f"- Black frame (blackdetect ≥ 0.1 s): {res['measured']['black'] or 'none'}; still frame (freezedetect ≥ 2 s): {res['measured']['still_from_2s'] or 'none'} (report only).")
+        for f in res["errors"]:
+            z.append(f"  - ERROR: {f}")
     if det:
-        z.append(f"- Determinismus: {len(det['zeiten'])} Bilder von {min(det['zeiten']):.2f} bis {max(det['zeiten']):.2f} s zweimal gerendert "
-                 f"(zweite Seite, umgekehrte Reihenfolge), {det_kurz(det)}.")
+        z.append(f"- Determinism: {len(det['times'])} frames from {min(det['times']):.2f} to {max(det['times']):.2f} s rendered twice "
+                 f"(second page, reverse order), {det_short(det)}.")
         for x in det.get("details", []):
-            z.append(f"  - {x['t']} s: {x['pixel']} Pixel abweichend, bis {x['max_abweichung']} Stufen, Bereich x {x['bereich'][0]}–{x['bereich'][2]}, "
-                     f"y {x['bereich'][1]}–{x['bereich'][3]}; out/pruefung/{x['diff']}, out/pruefung/{x['bereich_bild']}")
-        if det.get("rauschen"):
-            z.append(f"  - Rasterrauschen unter der Sichtbarkeitsschwelle (höchstens 2 Stufen auf höchstens max(0,01 % der Fläche, 64 Pixel), zählt nicht als Abweichung) bei "
-                     + ", ".join(f"{x['t']} s ({x['pixel']} Pixel, {x['max_abweichung']} Stufen)" for x in det["rauschen"]) + ".")
-    z += ["", "## Zum Ansehen erzeugt (gilt erst als angesehen, wenn jemand die Bilder geöffnet hat)", ""]
-    z += [f"- out/pruefung/{b}" for b in boegen_liste]
-    if erg:
-        z.append(f"- {erg['gemessen']['mp4_bogen']}")
-    z += ["", "## Von niemandem geprüft", "",
-          "- Bewegung im laufenden Film: beurteilt höchstens an Streifen und Bögen, nicht beim Abspielen.",
-          "- Ton: " + ("gemessen (Lautheit), nicht gehört; Aussprache, Betonung, Mischung hört nur ein Mensch." if erg and erg["gemessen"]["ffprobe"]["ton"] else "kein Ton im Film."),
-          "- Farbkontrast, Inhalt, Fakten, Wirkung und Rechtliches (KI-Hinweis, Bildrechte) prüft kein Code."]
+            z.append(f"  - {x['t']} s: {x['pixel']} pixels differ, up to {x['max_diff']} steps, region x {x['region'][0]}–{x['region'][2]}, "
+                     f"y {x['region'][1]}–{x['region'][3]}; out/review/{x['diff']}, out/review/{x['region_image']}")
+        if det.get("noise"):
+            z.append(f"  - Raster noise below the visibility threshold (at most 2 steps on at most max(0.01 % of the area, 64 pixels), does not count as a difference) at "
+                     + ", ".join(f"{x['t']} s ({x['pixel']} pixels, {x['max_diff']} steps)" for x in det["noise"]) + ".")
+    z += ["", "## Created for viewing (counts as viewed only once someone has opened the images)", ""]
+    z += [f"- out/review/{b}" for b in sheet_list]
+    if res:
+        z.append(f"- {res['measured']['mp4_sheet']}")
+    z += ["", "## Checked by nobody", "",
+          "- Motion in the running film: judged at most from strips and sheets, not during playback.",
+          "- Sound: " + ("measured (loudness), not heard; pronunciation, stress, mix are only heard by a person." if res and res["measured"]["ffprobe"]["sound"] else "no sound in the film."),
+          "- Colour contrast, content, facts, effect and legal matters (AI notice, image rights) are checked by no code."]
     if rep.get("canvas"):
-        z.append(f"- Canvas-Inhalt in {', '.join(rep['canvas'])}: was im Canvas gezeichnet ist (auch Text), sieht die Seitenprüfung nicht.")
-    if rep.get("stand_nicht_pruefbar"):
-        z.append(f"- Stillstand nicht prüfbar in {', '.join(rep['stand_nicht_pruefbar'])}: jeBild ohne Rückgabewert (Signatur).")
+        z.append(f"- Canvas content in {', '.join(rep['canvas'])}: what is drawn in the canvas (text too) is not seen by the page check.")
+    if rep.get("still_unchecked"):
+        z.append(f"- Standstill not checkable in {', '.join(rep['still_unchecked'])}: everyFrame without return value (signature).")
     z.append("")
-    f = p / "out" / "pruefung" / "bericht.md"
+    f = p / "out" / "review" / "report.md"
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text("\n".join(z), encoding="utf-8")
     return f
 
 
-# ---------------------------------------------------------------- Befehle
-def vorbereiten(p, ton_bevorzugt):
-    d = pruefe_drehbuch(p, lade_drehbuch(p))
-    tl = zeitleiste(p, d, ton_bevorzugt)
-    say(f"Zeitleiste: {tl['total']:.2f} s, {len(tl['segmente'])} Segmente ({tl['quelle']})")
-    node_pruefen()
-    return d, tl, schreibe_daten(p, d, tl)
+# ---------------------------------------------------------------- commands
+def prepare(p, prefer_sound):
+    d = check_script(p, load_script(p))
+    tl = timeline(p, d, prefer_sound)
+    say(f"Timeline: {tl['total']:.2f} s, {len(tl['segments'])} segments ({tl['source']})")
+    check_node()
+    return d, tl, write_data(p, d, tl)
 
 
-def cmd_vorschau(p, a):
-    d, tl, daten = vorbereiten(p, ton_bevorzugt=False)
-    rep = seitenpruefung(p, daten)
-    bl = boegen(p, daten, rep, d["fps"])
-    bericht(p, d, tl, rep, None, None, None, bl)
-    say("Bögen: " + ", ".join(bl))
-    return 1 if rep["fehler"] else 0
+COLOR_VARIABLE = re.compile(r"(--[\w-]+)\s*:\s*(#[0-9a-fA-F]{3,8}|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\([^)]*\))\s*(?=[;}])")
 
 
-def cmd_pruefen(p, a):
-    d, tl, daten = vorbereiten(p, ton_bevorzugt=True)
-    rep = seitenpruefung(p, daten, jedes_bild=True)
-    if a.nur_seite:
-        return 1 if rep["fehler"] else 0
-    bl = boegen(p, daten, rep, d["fps"])
-    erg = det = None
-    bau_f = p / "out" / "bau.json"
+def color_variables(f):
+    """CSS variables with a colour value (#hex, rgb(), hsl(), …) from a style.css, comments excluded"""
+    t = re.sub(r"/\*.*?\*/", "", f.read_text(encoding="utf-8"), flags=re.S)
+    return {n: re.sub(r"\s+", "", v).lower() for n, v in COLOR_VARIABLE.findall(t)}
+
+
+def placeholder_note(p, d):
+    """Note template_look: style.css still carries all colour values of the template under tools\\. Not a page check
+    (not in checks.json, no effect on the exit), so that phase 1 stays green; series projects do not get it."""
+    template, own = TEMPLATE / "style.css", p / "style.css"
+    if d.get("series") or not template.exists() or not own.exists():
+        return None
+    v, e = color_variables(template), color_variables(own)
+    if v and all(e.get(n) == w for n, w in v.items()):
+        return "Note: style.css still carries the template's placeholder look; develop the look with film.py look"
+    return None
+
+
+def cmd_preview(p, a):
+    d, tl, data = prepare(p, prefer_sound=False)
+    nt = placeholder_note(p, d)
+    rep = page_check(p, data)
+    sl = sheets(p, data, rep, d["fps"])
+    report(p, d, tl, rep, None, None, None, sl, note=nt)
+    say("Sheets: " + ", ".join(sl))
+    if nt:
+        say(nt)
+    return 1 if rep["errors"] else 0
+
+
+def cmd_check(p, a):
+    d, tl, data = prepare(p, prefer_sound=True)
+    nt = placeholder_note(p, d)
+    rep = page_check(p, data, every_frame=True)
+    if nt:
+        say(nt)
+    if a.page_only:
+        return 1 if rep["errors"] else 0
+    sl = sheets(p, data, rep, d["fps"])
+    res = det = None
+    build_f = p / "out" / "build.json"
     mp4 = p / "out" / "film.mp4"
     if mp4.exists():
-        # ein vorhandenes MP4 wird immer gegen die Zeitleiste gemessen; ohne bau.json fehlen nur die Abschnittsgrenzen
-        bau = json.loads(bau_f.read_text(encoding="utf-8")) if bau_f.exists() else {}
-        erg = endpruefung(p, daten, mp4, rep, d, tl, bau.get("grenzen"), ton_erwartet(tl) or bau.get("ton") == "ton.wav")
-        (p / "out" / "_bau" / "endpruefung.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1), encoding="utf-8")
-        for f in erg["fehler"]:
-            say("  FEHLER " + f)
-        for f in erg["hinweise"]:
-            say("  HINWEIS " + f)
-    det = determinismus(p, daten, rep, d["fps"])
-    melde_determinismus(det)
-    f = bericht(p, d, tl, rep, None, erg, det, bl)
-    say(f"Bericht: {f}")
-    return 1 if rep["fehler"] or (erg and erg["fehler"]) or not det["gleich"] else 0
+        # an existing MP4 is always measured against the timeline; without build.json only the part boundaries are missing
+        build = json.loads(build_f.read_text(encoding="utf-8")) if build_f.exists() else {}
+        res = final_check(p, data, mp4, rep, d, tl, build.get("boundaries"), sound_expected(tl) or build.get("sound") == "sound.wav")
+        (p / "out" / "_build" / "final_check.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+        for f in res["errors"]:
+            say("  ERROR " + f)
+        for f in res["notes"]:
+            say("  NOTE " + f)
+    det = determinism(p, data, rep, d["fps"])
+    print_determinism(det)
+    f = report(p, d, tl, rep, None, res, det, sl, note=nt)
+    for z in voice_profile_lines(p, tl):
+        say(z.strip().lstrip("- "))
+    say(f"Report: {f}")
+    return 1 if rep["errors"] or (res and res["errors"]) or not det["equal"] else 0
 
 
-def det_kurz(det):
-    """exakte Gleichheit getrennt von toleriertem Rasterrauschen"""
-    if not det["gleich"]:
-        return "ABWEICHUNG bei " + ", ".join(map(str, det["abweichend"]))
-    if det.get("hashes_gleich", not det.get("rauschen")):
-        return "alle Hashes gleich"
-    return f"gleich bis auf Rasterrauschen in {len(det['rauschen'])} Bildern (dort Hashes verschieden)"
+def det_short(det):
+    """exact equality kept apart from tolerated raster noise"""
+    if not det["equal"]:
+        return "DIFFERENCE at " + ", ".join(map(str, det["differing"]))
+    if det.get("hashes_equal", not det.get("noise")):
+        return "all hashes equal"
+    return f"equal except for raster noise in {len(det['noise'])} frames (hashes differ there)"
 
 
-def melde_determinismus(det):
-    say(f"Determinismus: {len(det['zeiten'])} Bilder, {det_kurz(det)}")
+def print_determinism(det):
+    say(f"Determinism: {len(det['times'])} frames, {det_short(det)}")
     for x in det.get("details", []):
-        say(f"  FEHLER Determinismus bei {x['t']} s: {x['pixel']} Pixel, bis {x['max_abweichung']} Stufen, Bereich {x['bereich']}; out\\pruefung\\{x['diff']}")
+        say(f"  ERROR Determinism at {x['t']} s: {x['pixel']} pixels, up to {x['max_diff']} steps, region {x['region']}; out\\review\\{x['diff']}")
 
 
-def cmd_bild(p, a):
-    d, tl, daten = vorbereiten(p, ton_bevorzugt=True)
+def cmd_render(p, a):
+    d, tl, data = prepare(p, prefer_sound=True)
     fps = d["fps"]
-    rep = seitenpruefung(p, daten, jedes_bild=True)
-    if rep["fehler"] and not a.trotzdem:
-        raise Abbruch(f"Seitenprüfung: {rep['fehler']} Fehler (oben); beheben oder begründet abschalten (pruefung.aus), --trotzdem nur zum Ansehen")
-    if rep["fehler"]:
-        say(f"WARNUNG --trotzdem: rendere zum Ansehen, Exit bleibt 1 wegen {rep['fehler']} Prüfungsfehlern")
-    bl = boegen(p, daten, rep, fps)
+    nt = placeholder_note(p, d)
+    rep = page_check(p, data, every_frame=True)
+    if nt:
+        say(nt)
+    if rep["errors"] and not a.anyway:
+        raise Abort(f"Page check: {rep['errors']} errors (above); fix them or disable them with a reason (checks.off), --anyway only for viewing")
+    if rep["errors"]:
+        say(f"WARNING --anyway: rendering for viewing, exit stays 1 because of {rep['errors']} check errors")
+    sl = sheets(p, data, rep, fps)
     out = p / "out"
-    wav = out / "_bau" / "ton.wav"
-    mit_ton = ton_erwartet(tl)
-    if mit_ton and not wav.exists():
-        raise Abbruch(f"timeline.json erwartet Ton (\"stumm\": false), aber {wav} fehlt; ton.py zusammenbau neu ausführen")
-    if wav.exists() and not mit_ton:
-        say("WARNUNG out\\_bau\\ton.wav liegt da, aber die Zeitleiste ist nur geschätzt oder stumm; baue stumm")
-    liste, dt, grenzen, wieder, N = rendern(p, daten, d, tl, a.teile)
+    wav = out / "_build" / "sound.wav"
+    with_sound = sound_expected(tl)
+    if with_sound and not wav.exists():
+        raise Abort(f"timeline.json expects sound (\"silent\": false), but {wav} is missing; run again: python -X utf8 \"{SOUND}\" \"{p}\" assemble")
+    if wav.exists() and not with_sound:
+        say("WARNING out\\_build\\sound.wav is there, but the timeline is only estimated or silent; building silent")
+    lst, dt, boundaries, reused, N = render(p, data, d, tl, a.parts)
     mp4 = out / "film.mp4"
-    cmd = ["-v", "error", "-f", "concat", "-safe", "0", "-i", liste]
-    if mit_ton:
+    cmd = ["-v", "error", "-f", "concat", "-safe", "0", "-i", lst]
+    if with_sound:
         cmd += ["-i", wav, "-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "160k", "-ar", "48000"]
     cmd += ["-c:v", "copy", "-movflags", "+faststart", "-t", f"{tl['total']:.3f}", mp4]
     ff(*cmd)
     web = out / "film_web.mp4"
     ff("-v", "error", "-i", mp4, "-c:v", "libx264", "-preset", "slow", "-crf", "24", "-maxrate", "6M", "-bufsize", "12M", "-pix_fmt", "yuv420p",
-       "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", *(["-c:a", "aac", "-b:a", "128k"] if mit_ton else ["-an"]),
+       "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", *(["-c:a", "aac", "-b:a", "128k"] if with_sound else ["-an"]),
        "-movflags", "+faststart", web)
     pt = d.get("poster")
-    pt = float(pt) if isinstance(pt, (int, float)) else (tl["marken"].get(pt) if isinstance(pt, str) else rep["info"]["szenen"][0]["gesetzt"])
+    pt = float(pt) if isinstance(pt, (int, float)) else (tl["markers"].get(pt) if isinstance(pt, str) else rep["info"]["scenes"][0]["settled"])
     pn = min(N - 1, round(pt * fps))
     poster = out / "poster.jpg"
     ff("-v", "error", "-i", mp4, "-vf", f"select='eq(n\\,{pn})'", "-frames:v", "1", "-q:v", "2", poster)
-    say(f"MP4: {mp4} ({mp4.stat().st_size / 1e6:.2f} MB), Rendern {dt:.1f} s, {wieder} von {N} Bildern wiederverwendet")
-    erg = endpruefung(p, daten, mp4, rep, d, tl, grenzen, mit_ton)
-    det = determinismus(p, daten, rep, fps)
-    info = {"titel": d["titel"], "projekt": str(p), "breite": d["breite"], "hoehe": d["hoehe"], "fps": fps, "dauer_s": tl["total"],
-            "zeitleiste": tl["quelle"], "ton": "ton.wav" if mit_ton else f"stumm ({'Zeitleiste stumm' if tl.get('stumm') else 'nur geschätzte Zeitleiste'})",
+    say(f"MP4: {mp4} ({mp4.stat().st_size / 1e6:.2f} MB), rendering {dt:.1f} s, {reused} of {N} frames reused")
+    res = final_check(p, data, mp4, rep, d, tl, boundaries, with_sound)
+    det = determinism(p, data, rep, fps)
+    info = {"title": d["title"], "project": str(p), "width": d["width"], "height": d["height"], "fps": fps, "duration_s": tl["total"],
+            "timeline": tl["source"], "sound": "sound.wav" if with_sound else f"silent ({'timeline silent' if tl.get('silent') else 'only estimated timeline'})",
             "mp4": str(mp4), "web": str(web), "web_mb": round(web.stat().st_size / 1e6, 2), "poster": str(poster), "poster_t": round(pn / fps, 3),
-            "groesse_mb": round(mp4.stat().st_size / 1e6, 2), "renderzeit_s": round(dt, 1),
-            "renderzeit_je_videominute_s": round(dt / max(1e-6, tl["total"] / 60), 1), "teile": len(grenzen) - 1, "grenzen": grenzen,
-            "bilder": N, "wiederverwendet": wieder,
-            "pruefung": {"fehler": rep["fehler"], "warnungen": rep["warnungen"], "abgeschaltet": rep["abgeschaltet"]},
-            "endpruefung": erg, "determinismus": {"gleich": det["gleich"], "abweichend": det["abweichend"], "bilder": len(det["zeiten"])}}
-    (out / "bau.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
-    (out / "_bau" / "endpruefung.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1), encoding="utf-8")
-    f = bericht(p, d, tl, rep, info, erg, det, bl)
-    for x in erg["fehler"]:
-        say("  FEHLER " + x)
-    melde_determinismus(det)
-    say(f"Bericht: {f}")
-    return 1 if rep["fehler"] or erg["fehler"] or not det["gleich"] else 0
+            "size_mb": round(mp4.stat().st_size / 1e6, 2), "render_time_s": round(dt, 1),
+            "render_time_per_video_minute_s": round(dt / max(1e-6, tl["total"] / 60), 1), "parts": len(boundaries) - 1, "boundaries": boundaries,
+            "frames": N, "reused": reused,
+            "checks": {"errors": rep["errors"], "warnings": rep["warnings"], "disabled": rep["disabled"]},
+            "final_check": res, "determinism": {"equal": det["equal"], "differing": det["differing"], "frames": len(det["times"])}}
+    (out / "build.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+    (out / "_build" / "final_check.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+    f = report(p, d, tl, rep, info, res, det, sl, note=nt)
+    for x in res["errors"]:
+        say("  ERROR " + x)
+    print_determinism(det)
+    for z in voice_profile_lines(p, tl):
+        say(z.strip().lstrip("- "))
+    say(f"Report: {f}")
+    return 1 if rep["errors"] or res["errors"] or not det["equal"] else 0
 
 
-def cmd_streifen(p, a):
-    d, tl, daten = vorbereiten(p, ton_bevorzugt=True)
-    fps, W = d["fps"], d["breite"]
-    n0 = max(0, round((a.t - a.dauer / 2) * fps))
-    n1 = min(round(tl["total"] * fps) - 1, round((a.t + a.dauer / 2) * fps))
-    datei = p / "out" / "pruefung" / f"streifen_t{a.t:06.2f}_{a.dauer:.2f}s.png"
-    spec = {"boegen": [{"datei": str(datei), "titel": f"Streifen um {a.t:.2f} s, jedes Bild ({n1 - n0 + 1} Bilder)",
-                        "spalten": max(1, min(6, 1800 // a.kachel)), "skala": a.kachel / W,
-                        "kacheln": [{"t": n / fps, "label": f"{n / fps:.2f} s · Bild {n}"} for n in range(n0, n1 + 1)]}]}
-    sf = p / "out" / "_bau" / "streifen.json"
+def cmd_strip(p, a):
+    d, tl, data = prepare(p, prefer_sound=True)
+    fps, W = d["fps"], d["width"]
+    n0 = max(0, round((a.t - a.duration / 2) * fps))
+    n1 = min(round(tl["total"] * fps) - 1, round((a.t + a.duration / 2) * fps))
+    file = p / "out" / "review" / f"strip_t{a.t:06.2f}_{a.duration:.2f}s.png"
+    spec = {"sheets": [{"file": str(file), "title": f"Strip around {a.t:.2f} s, every frame ({n1 - n0 + 1} frames)",
+                        "columns": max(1, min(6, 1800 // a.tile)), "scale": a.tile / W,
+                        "tiles": [{"t": n / fps, "label": f"{n / fps:.2f} s · frame {n}"} for n in range(n0, n1 + 1)]}]}
+    sf = p / "out" / "_build" / "strip.json"
     sf.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
-    node_lauf(daten, p, "boegen", sf, was="Streifen")
-    say(f"Streifen: {datei}")
+    node_run(data, p, "sheets", sf, what="Strip")
+    say(f"Strip: {file}")
     return 0
 
 
-def cmd_ausschnitt(p, a):
-    d, tl, daten = vorbereiten(p, ton_bevorzugt=True)
-    b, h = a.breite or 640, a.hoehe or 360
-    x, y = max(0, min(d["breite"] - b, a.x - b // 2)), max(0, min(d["hoehe"] - h, a.y - h // 2))
+def cmd_crop(p, a):
+    d, tl, data = prepare(p, prefer_sound=True)
+    b, h = a.width or 640, a.height or 360
+    x, y = max(0, min(d["width"] - b, a.x - b // 2)), max(0, min(d["height"] - h, a.y - h // 2))
     t = fr(a.t, d["fps"])
-    datei = p / "out" / "pruefung" / f"ausschnitt_t{t:06.2f}_x{a.x}_y{a.y}.png"
-    spec = {"boegen": [{"datei": str(datei), "titel": f"Ausschnitt um ({a.x}, {a.y}) bei {t:.2f} s, volle Auflösung", "spalten": 1, "skala": 1,
-                        "kacheln": [{"t": t, "label": f"{t:.2f} s · Bild {round(t * d['fps'])} · x {x}–{x + b}, y {y}–{y + h}", "clip": {"x": x, "y": y, "width": b, "height": h}}]}]}
-    sf = p / "out" / "_bau" / "ausschnitt.json"
+    file = p / "out" / "review" / f"crop_t{t:06.2f}_x{a.x}_y{a.y}.png"
+    spec = {"sheets": [{"file": str(file), "title": f"Crop around ({a.x}, {a.y}) at {t:.2f} s, full resolution", "columns": 1, "scale": 1,
+                        "tiles": [{"t": t, "label": f"{t:.2f} s · frame {round(t * d['fps'])} · x {x}–{x + b}, y {y}–{y + h}", "clip": {"x": x, "y": y, "width": b, "height": h}}]}]}
+    sf = p / "out" / "_build" / "crop.json"
     sf.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
-    node_lauf(daten, p, "boegen", sf, was="Ausschnitt")
-    say(f"Ausschnitt: {datei}")
+    node_run(data, p, "sheets", sf, what="Crop")
+    say(f"Crop: {file}")
     return 0
 
 
-def cmd_ton(p, a):
-    pruefe_drehbuch(p, lade_drehbuch(p))
-    ton_aufruf(p, "takes")
-    ton_aufruf(p, "zusammenbau")
+def cmd_sound(p, a):
+    check_script(p, load_script(p))
+    sound_call(p, "takes")
+    sound_call(p, "assemble")
     return 0
 
 
-def cmd_neu(a):
-    ziel = Path(a.ziel).resolve()
-    quelle = VORLAGE / "serie" if a.serie else VORLAGE
-    dateien = [f for f in sorted(quelle.iterdir()) if f.is_file()]
-    if not dateien:
-        raise Abbruch(f"{quelle} fehlt oder ist leer")
-    # Vor dem ersten Schreiben alle Zielpfade prüfen: Projektdateien und jede Datei, die nach werkzeug\ käme.
-    # --ueberschreiben aktualisiert das Werkzeug: werkzeug\ wird ersetzt, vorhandene Projektdateien bleiben unangetastet.
-    ign = shutil.ignore_patterns("node_modules", "__pycache__", "*.pyc", "out", ".test-tmp")
-    werkzeug = [(HERE / n, Path(n)) for n in ("film.py", "LIESMICH.md") if (HERE / n).exists()]
-    werkzeug += [(f, Path(f.name)) for f in HERE.glob("*.md") if f.name != "LIESMICH.md"]
-    for sub in ("render", "ton"):
-        for wurzel, ordner, namen in os.walk(HERE / sub):
-            weg = ign(wurzel, ordner + namen)
-            ordner[:] = [o for o in ordner if o not in weg]
-            werkzeug += [(Path(wurzel) / n, (Path(wurzel) / n).relative_to(HERE)) for n in namen if n not in weg]
-    projektdateien = {"drehbuch.json", "szenen.js", "stil.css", "timeline.json"} | {f.name for f in dateien}
-    da = sorted(n for n in projektdateien if (ziel / n).exists())
-    # irgendeine Datei unter werkzeug\ (auch Lockdateien des npm-Schritts, eigene Dateien): ohne --ueberschreiben nichts schreiben
-    wz_ziel = ziel / "werkzeug"
-    erste = next((f for f in wz_ziel.rglob("*") if f.is_file()), None) if wz_ziel.is_dir() else None
-    da_wz = [str(erste.relative_to(ziel))] if erste else []
-    if (da or da_wz) and not a.ueberschreiben:
-        liste = da + da_wz
-        raise Abbruch(f"{ziel} enthält schon {', '.join(liste)}; nichts kopiert "
-                      "(--ueberschreiben ersetzt werkzeug\\ und lässt vorhandene Projektdateien stehen)")
-    ziel.mkdir(parents=True, exist_ok=True)
-    for f in dateien:
-        if (ziel / f.name).exists():
-            say(f"bleibt: {ziel / f.name} (vorhanden, nicht überschrieben)")
+def load_look():
+    """axes.json and used.json from look\\; check the structure so that a typo in the register does not silently exclude nothing"""
+    try:
+        axes = json.loads((LOOK / "axes.json").read_text(encoding="utf-8"))["axes"]
+        reg_f = LOOK / "used.json"
+        reg_d = json.loads(reg_f.read_text(encoding="utf-8")) if reg_f.exists() else {"looks": []}
+    except (OSError, json.JSONDecodeError, KeyError, AttributeError) as e:
+        raise Abort(f"{LOOK}: axes.json or used.json not readable ({e})")
+    # register strict: a typo in a key must not silently switch off the repetition guard
+    if not isinstance(reg_d, dict) or not isinstance(reg_d.get("looks"), list) or set(reg_d) - {"note", "looks"}:
+        raise Abort(f"{reg_f}: expected {{\"note\"?, \"looks\": [...]}}, found keys {sorted(reg_d) if isinstance(reg_d, dict) else type(reg_d).__name__}")
+    reg = reg_d["looks"]
+    f, ids = [], {}
+    for i, e in enumerate(reg):
+        if not isinstance(e, dict):
+            raise Abort(f"{reg_f}: entry {i + 1} is not an object ({e!r})")
+        foreign = set(e) - {"film", "date"} - set(axes)
+        if foreign:
+            f.append(f"used.json, {e.get('film', '?')}: unknown keys {sorted(foreign)}")
+    for ax, values in axes.items():
+        ok = isinstance(values, list) and all(isinstance(w, dict) and all(isinstance(w.get(k), str) and w[k].strip() for k in ("id", "name", "description")) for w in values)
+        if not ok or len(values) < 2:
+            f.append(f"axes.json, {ax}: at least two values with id, name, description")
             continue
-        shutil.copy2(f, ziel / f.name)
-    if a.serie and (ziel / "szenen.js").exists():
-        say(f"WARNUNG {ziel / 'szenen.js'} liegt noch da und wird mitgeladen; für die reine Serie beiseitelegen")
-    for u in ("assets/bilder", "assets/fonts", "assets/musik", "assets/sfx", "takes", "out/pruefung", "out/_bau"):
-        (ziel / u).mkdir(parents=True, exist_ok=True)
-    # freie Schriften samt OFL.txt (kit\schriften\LIESMICH.md); was in assets\fonts schon liegt, bleibt unangetastet
-    bleiben = 0
-    for fam in sorted(d for d in (HERE / "schriften").glob("*") if d.is_dir()):
+        ids[ax] = [w["id"] for w in values]
+        if len(set(ids[ax])) != len(ids[ax]):
+            f.append(f"axes.json, {ax}: duplicate id")
+    if len(axes) < LOOK_MIN_DIFFERENT:
+        f.append(f"axes.json: {len(axes)} axes, at least {LOOK_MIN_DIFFERENT} needed")
+    for e in reg:
+        for ax in ids:
+            if e.get(ax) not in ids[ax]:
+                f.append(f"used.json, {e.get('film', '?')}: {ax} = {e.get(ax)!r} does not exist in axes.json")
+    if f:
+        raise Abort("Look files have errors:\n  " + "\n  ".join(f))
+    return axes, reg
+
+
+def draw_look(axes, reg, seed, count):
+    """count candidates (one id per axis): different from each other in at least LOOK_MIN_DIFFERENT axes, equal to no
+    register entry in more than LOOK_MAX_SAME_REGISTER axes. Same seed and same files: same draw."""
+    rng = random.Random(seed)
+    same = lambda x, y: sum(x[ax] == y.get(ax) for ax in axes)
+    # the most visible axes repeat no value of the last two built looks
+    locked = {ax: {e.get(ax) for e in reg[-LOOK_LOCKED_LAST:]} for ax in LOOK_LOCKED_AXES if ax in axes}
+    free = {ax: [w for w in values if w["id"] not in locked.get(ax, ())] for ax, values in axes.items()}
+    empty = [ax for ax, w in free.items() if not w]
+    if empty:
+        raise Abort(f"Axis {', '.join(empty)}: all values are in the last {LOOK_LOCKED_LAST} looks of the register; "
+                    "more values in look\\axes.json")
+    cand = []
+    for _ in range(LOOK_ATTEMPTS):
+        if len(cand) == count:
+            break
+        k = {ax: rng.choice(values)["id"] for ax, values in free.items()}
+        if all(same(k, r) <= LOOK_MAX_SAME_REGISTER for r in reg) and all(len(axes) - same(k, x) >= LOOK_MIN_DIFFERENT for x in cand):
+            cand.append(k)
+    if len(cand) < count:
+        raise Abort(f"after {LOOK_ATTEMPTS} attempts only {len(cand)} of {count} candidates that differ pairwise in at least "
+                    f"{LOOK_MIN_DIFFERENT} axes and match no register entry in more than {LOOK_MAX_SAME_REGISTER} "
+                    "axes; fewer candidates (--count) or more values in look\\axes.json")
+    return cand
+
+
+def choose_look(p, a):
+    """Choice among the candidates that carry the idea (the agent's judgement or Lukas' choice): the script draws one of them
+    with the seed of the draw and writes it to look-draw.json. Why: in two of two trial runs, two agents chose the same look
+    type with the same reasoning from different draws; the chance was in the draw, the preference in the choice."""
+    target = p / "look-draw.json"
+    if not target.exists():
+        raise Abort(f"{target} missing; run film.py look first")
+    draw = json.loads(target.read_text(encoding="utf-8"))
+    if draw.get("choice"):
+        raise Abort(f"{target} already holds a choice ({draw['choice']}); nothing changed. New draw: film.py look --redraw")
+    had_none = any((x.get("choice") or {}).get("reason") == "none" for x in [draw] + [json.loads(f.read_text(encoding="utf-8")) for f in earlier_draws(p)])
+    if a.reason == "agent" and not had_none:   # agent's choice only after the second draw (Codex review 14b)
+        raise Abort("--reason agent applies only once none carried (--choose none); nothing written. "
+                    "Before that: --choose <numbers> with the candidates that carry, or Lukas' choice with --reason lukas")
+    if a.choose.strip() == "none":   # none carries: draw again at most once per project, then the agent decides
+        if had_none:
+            raise Abort("Already drew again once because none carried; nothing written. Now you decide with "
+                        "a reason in look.md and record the choice: film.py look --choose <one number> --reason agent")
+        if a.reason:
+            raise Abort("--reason applies only to a single number")
+        say("None carries the idea: new draw (once).")
+        # the old draw is only marked when it is set aside, i.e. only once the new one is drawn
+        return cmd_look(p, argparse.Namespace(**{**vars(a), "choose": None, "redraw": True}),
+                        old_choice={"carry": [], "number": None, "drawn": False, "reason": "none"})
+    try:
+        carry = sorted({int(x) for x in a.choose.split(",") if x.strip()})
+    except ValueError:
+        raise Abort(f"--choose expects numbers with commas, such as 1,3, or none (got: {a.choose})")
+    numbers = [k["number"] for k in draw["candidates"]]
+    wrong = [n for n in carry if n not in numbers]
+    if not carry or wrong:
+        raise Abort(f"--choose: candidates {numbers} exist, not {wrong or a.choose}")
+    if len(carry) == 1 and a.reason not in LOOK_REASONS:
+        raise Abort(f"--choose with one number needs --reason: {', '.join(f'{k} ({v})' for k, v in LOOK_REASONS.items())}")
+    if len(carry) > 1 and a.reason:
+        raise Abort("--reason applies only to a single number; among several the script draws")
+    # the salt "/wahl" stays German on purpose: changing it would change which candidate the same seed draws
+    number = carry[0] if len(carry) == 1 else random.Random(f"{draw['seed']}/wahl").choice(carry)
+    draw["choice"] = {"carry": carry, "number": number, "drawn": len(carry) > 1, "reason": a.reason or "drawn"}
+    target.write_text(json.dumps(draw, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    k = next(x for x in draw["candidates"] if x["number"] == number)
+    say(f"Carry the idea: {', '.join(map(str, carry))}. " + (f"Drawn with seed {draw['seed']}: candidate {number}" if len(carry) > 1
+        else f"Candidate {number}: {LOOK_REASONS[a.reason]}"))
+    for ax, w in k["axes"].items():
+        say(f"  {ax}: {w['name']} ({w['id']})")
+    say(f"Written: {target} (choice). In look.md: per candidate carries/does not carry with a one-sentence reason, then this choice.")
+    return 0
+
+
+def earlier_draws(p):
+    """set-aside draws look-draw.old-<n>.json, sorted by n; never overwritten (nothing gets lost)"""
+    nr = lambda f: int(f.stem.rsplit("-", 1)[1])
+    return sorted((f for f in p.glob("look-draw.old-*.json") if f.stem.rsplit("-", 1)[1].isdigit()), key=nr)
+
+
+def cmd_look(p, a, old_choice=None):
+    if a.choose is not None:
+        return choose_look(p, a)
+    if a.reason:
+        raise Abort("--reason belongs to --choose")
+    axes, reg = load_look()
+    if a.count < 1:
+        raise Abort("--count must be at least 1")
+    if not p.is_dir():
+        raise Abort(f"Project folder {p} missing")
+    target = p / "look-draw.json"
+    earlier = earlier_draws(p)
+    old = p / f"look-draw.old-{(int(earlier[-1].stem.rsplit('-', 1)[1]) if earlier else 0) + 1}.json"
+    if target.exists() and not a.redraw:
+        raise Abort(f"{target} already exists; nothing written. Draw again with --redraw (the old one is set aside as {old.name})")
+    rnd = len(earlier) + (2 if target.exists() else 1)   # every draw in the project counts, also after --redraw
+    seed = a.seed if a.seed is not None else secrets.randbelow(2 ** 32)
+    cand = draw_look(axes, reg, seed, a.count)
+    by_id = {ax: {w["id"]: w for w in values} for ax, values in axes.items()}
+    draw = {"seed": seed, "round": rnd, "candidates": [{"number": i + 1, "axes": {ax: {k: by_id[ax][wid][k] for k in ("id", "name", "description")} for ax, wid in kd.items()}}
+                                        for i, kd in enumerate(cand)]}
+    say(f"Look draw, seed {seed}" + ("" if a.seed is not None else " (from the operating system)") + f"; the same draw again: film.py look --seed {seed}")
+    say(f"Register: {len(reg)} built looks; no candidate matches one in more than {LOOK_MAX_SAME_REGISTER} axes, "
+        f"any two candidates differ in at least {LOOK_MIN_DIFFERENT} of {len(axes)}; "
+        f"{', '.join(LOOK_LOCKED_AXES)} without a value of the last {LOOK_LOCKED_LAST} looks." + (f" Round {rnd}; earlier draws stay as look-draw.old-<n>.json." if rnd > 1 else ""))
+    width = max(map(len, axes))
+    for k in draw["candidates"]:
+        say(f"\nCandidate {k['number']}")
+        for ax, w in k["axes"].items():
+            say(f"  {ax:{width}s}  {w['name']} ({w['id']}): {w['description']}")
+    if target.exists():
+        os.rename(target, old)   # old-<n> is free (next number); rename never overwrites
+        if old_choice:
+            old_draw = json.loads(old.read_text(encoding="utf-8"))
+            old_draw["choice"] = old_choice
+            old.write_text(json.dumps(old_draw, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        say(f"\nOld version: {old}")
+    target.write_text(json.dumps(draw, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    say(f"\nWritten: {target}\nNext: per candidate one keyframe of the same key moment (look trial in look-trial\\), "
+        "per candidate carries/does not carry with a one-sentence reason in look.md, then film.py look --choose <numbers> (references\\picture.md, \"The look comes from the material and from the draw\").")
+    return 0
+
+
+def cmd_new(a):
+    target = Path(a.target).resolve()
+    source = TEMPLATE / "series" if a.series else TEMPLATE
+    files = [f for f in sorted(source.iterdir()) if f.is_file()]
+    if not files:
+        raise Abort(f"{source} missing or empty")
+    # Check all target paths before the first write: project files and every file that would go into tools\.
+    # --overwrite updates the tools: tools\ is replaced, existing project files stay untouched.
+    ign = shutil.ignore_patterns("node_modules", "__pycache__", "*.pyc", "out", ".test-tmp")
+    tools = [(HERE / n, Path(n)) for n in ("film.py", "README.md") if (HERE / n).exists()]
+    tools += [(f, Path(f.name)) for f in HERE.glob("*.md") if f.name != "README.md"]
+    # template\: comparison for the note template_look; fonts\: so that tools\film.py new (look trial) creates fonts
+    for sub in ("render", "sound", "look", "template", "fonts"):
+        for root, folders, names in os.walk(HERE / sub):
+            skip = ign(root, folders + names)
+            folders[:] = [o for o in folders if o not in skip]
+            tools += [(Path(root) / n, (Path(root) / n).relative_to(HERE)) for n in names if n not in skip]
+    project_files = {"script.json", "scenes.js", "style.css", "timeline.json"} | {f.name for f in files}
+    there = sorted(n for n in project_files if (target / n).exists())
+    # any file under tools\ (also lock files of the npm step, own files): without --overwrite write nothing
+    tools_target = target / "tools"
+    first = next((f for f in tools_target.rglob("*") if f.is_file()), None) if tools_target.is_dir() else None
+    there_tools = [str(first.relative_to(target))] if first else []
+    if (there or there_tools) and not a.overwrite:
+        lst = there + there_tools
+        raise Abort(f"{target} already contains {', '.join(lst)}; nothing copied "
+                    "(--overwrite replaces tools\\ and leaves existing project files in place)")
+    target.mkdir(parents=True, exist_ok=True)
+    for f in files:
+        if (target / f.name).exists():
+            say(f"stays: {target / f.name} (exists, not overwritten)")
+            continue
+        shutil.copy2(f, target / f.name)
+    if a.series and (target / "scenes.js").exists():
+        say(f"WARNING {target / 'scenes.js'} is still there and gets loaded too; set it aside for the pure series")
+    for u in ("assets/images", "assets/fonts", "assets/music", "assets/sfx", "takes", "out/review", "out/_build"):
+        (target / u).mkdir(parents=True, exist_ok=True)
+    # free fonts with OFL.txt (kit\fonts\README.md); what is already in assets\fonts stays untouched
+    kept = 0
+    for fam in sorted(d for d in (HERE / "fonts").glob("*") if d.is_dir()):
         for f in sorted(x for x in fam.iterdir() if x.is_file()):
-            z = ziel / "assets" / "fonts" / fam.name / f.name
+            z = target / "assets" / "fonts" / fam.name / f.name
             if z.exists():
-                bleiben += 1
+                kept += 1
                 continue
             z.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(f, z)
-    if bleiben:
-        say(f"bleibt: {bleiben} vorhandene Datei(en) in {ziel / 'assets' / 'fonts'} (nicht überschrieben)")
-    wz = ziel / "werkzeug"
-    for quelle_f, rel in werkzeug:
-        (wz / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(quelle_f, wz / rel)
-    say(f"Werkzeug aktualisiert: {wz}" if da_wz else f"Projekt angelegt: {ziel}")
-    npm_cmd = f'cd "{wz / "render"}" && npm install'
-    if a.ohne_npm:
-        say(f"Noch nötig (einmal, lädt Playwright 1.61.0): {npm_cmd}")
+    if kept:
+        say(f"stays: {kept} existing file(s) in {target / 'assets' / 'fonts'} (not overwritten)")
+    tl = target / "tools"
+    for src_f, rel in tools:
+        (tl / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src_f, tl / rel)
+    say(f"Tools updated: {tl}" if there_tools else f"Project created: {target}")
+    npm_cmd = f'cd "{tl / "render"}" && npm install'
+    if a.no_npm:
+        if (HERE / "render" / "node_modules").is_dir():   # from the tools of a project, e.g. the look trial
+            say(f"Build without npm with these tools: python -X utf8 \"{HERE / 'film.py'}\" --project \"{target}\" preview")
+        else:
+            say(f"Still needed (once, loads Playwright 1.61.0): {npm_cmd}")
         return 0
     npm = shutil.which("npm")
     if not npm:
-        raise Abbruch(f"npm fehlt im PATH; danach: {npm_cmd}")
-    say(f"npm install in {wz / 'render'} ...")
-    r = subprocess.run([npm, "install", "--no-audit", "--no-fund"], cwd=str(wz / "render"))
+        raise Abort(f"npm missing from PATH; afterwards: {npm_cmd}")
+    say(f"npm install in {tl / 'render'} ...")
+    r = subprocess.run([npm, "install", "--no-audit", "--no-fund"], cwd=str(tl / "render"))
     if r.returncode != 0:
-        raise Abbruch(f"npm install Exit {r.returncode}; von Hand: {npm_cmd}")
-    say(f"Fertig. Weiter: python -X utf8 \"{wz / 'film.py'}\" vorschau")
+        raise Abort(f"npm install exit {r.returncode}; by hand: {npm_cmd}")
+    say(f"Done. Next: python -X utf8 \"{tl / 'film.py'}\" preview")
     return 0
 
 
@@ -810,31 +1069,36 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--projekt", help="Projektordner (Standard: Ordner über werkzeug\\ oder aktuelles Verzeichnis)")
-    sp = ap.add_subparsers(dest="befehl", required=True)
-    x = sp.add_parser("neu"); x.add_argument("ziel"); x.add_argument("--ohne-npm", action="store_true"); x.add_argument("--ueberschreiben", action="store_true")
-    x.add_argument("--serie", action="store_true", help="Serienprojekt: Beispieldrehbuch mit den acht Szenenarten, ohne szenen.js")
-    sp.add_parser("vorschau")
-    x = sp.add_parser("pruefen"); x.add_argument("--nur-seite", action="store_true")
-    x = sp.add_parser("bild"); x.add_argument("--teile", type=int, default=0); x.add_argument("--trotzdem", action="store_true")
-    sp.add_parser("ton")
-    x = sp.add_parser("alles"); x.add_argument("--teile", type=int, default=0); x.add_argument("--trotzdem", action="store_true")
-    x = sp.add_parser("streifen"); x.add_argument("t", type=float); x.add_argument("dauer", type=float, nargs="?", default=0.5)
-    x.add_argument("--kachel", type=int, default=300, help="Breite einer Kachel in px (Standard 300; größer = lesbarer, weniger Spalten)")
-    x = sp.add_parser("ausschnitt"); x.add_argument("t", type=float); x.add_argument("x", type=int); x.add_argument("y", type=int)
-    x.add_argument("breite", type=int, nargs="?"); x.add_argument("hoehe", type=int, nargs="?")
+    ap.add_argument("--project", help="project folder (default: folder above tools\\ or the current directory)")
+    sp = ap.add_subparsers(dest="command", required=True)
+    x = sp.add_parser("new"); x.add_argument("target"); x.add_argument("--no-npm", action="store_true"); x.add_argument("--overwrite", action="store_true")
+    x.add_argument("--series", action="store_true", help="series project: example script with the eight scene kinds, without scenes.js")
+    x = sp.add_parser("look", help="free: draw a look (look-draw.json in the project)")
+    x.add_argument("--seed", type=int, help="same seed, same files: same draw (default: from the operating system)")
+    x.add_argument("--count", type=int, default=3); x.add_argument("--redraw", action="store_true", help="set an existing look-draw.json aside as look-draw.old-<n>.json (never overwritten)")
+    x.add_argument("--choose", metavar="1,3", help="candidates that carry the idea; the script draws one of them with the seed")
+    x.add_argument("--reason", choices=["single", "lukas", "agent"], help="required with a single number: why this one")
+    sp.add_parser("preview")
+    x = sp.add_parser("check"); x.add_argument("--page-only", action="store_true")
+    x = sp.add_parser("render"); x.add_argument("--parts", type=int, default=0); x.add_argument("--anyway", action="store_true")
+    sp.add_parser("sound")
+    x = sp.add_parser("all"); x.add_argument("--parts", type=int, default=0); x.add_argument("--anyway", action="store_true")
+    x = sp.add_parser("strip"); x.add_argument("t", type=float); x.add_argument("duration", type=float, nargs="?", default=0.5)
+    x.add_argument("--tile", type=int, default=300, help="width of a tile in px (default 300; larger = more readable, fewer columns)")
+    x = sp.add_parser("crop"); x.add_argument("t", type=float); x.add_argument("x", type=int); x.add_argument("y", type=int)
+    x.add_argument("width", type=int, nargs="?"); x.add_argument("height", type=int, nargs="?")
     a = ap.parse_args()
     try:
-        if a.befehl == "neu":
-            return cmd_neu(a)
-        p = projekt_von(a)
-        if a.befehl == "alles":
-            cmd_ton(p, a)
-            return cmd_bild(p, a)
-        return {"vorschau": cmd_vorschau, "pruefen": cmd_pruefen, "bild": cmd_bild, "ton": cmd_ton,
-                "streifen": cmd_streifen, "ausschnitt": cmd_ausschnitt}[a.befehl](p, a)
-    except Abbruch as e:
-        print(f"Abbruch: {e}", file=sys.stderr, flush=True)
+        if a.command == "new":
+            return cmd_new(a)
+        p = project_of(a)
+        if a.command == "all":
+            cmd_sound(p, a)
+            return cmd_render(p, a)
+        return {"look": cmd_look, "preview": cmd_preview, "check": cmd_check, "render": cmd_render, "sound": cmd_sound,
+                "strip": cmd_strip, "crop": cmd_crop}[a.command](p, a)
+    except Abort as e:
+        print(f"Aborted: {e}", file=sys.stderr, flush=True)
         return 1
 
 

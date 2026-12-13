@@ -1,0 +1,84 @@
+# Picture: look, type, composition, imagery
+
+Read this in phase 3, before `style.css` and the keyframes are made. The look is decided once, recorded as variables in `style.css` and then not reinvented from scene to scene.
+
+## The look comes from the material and from the draw
+
+1. Run `film.py look` (free). It draws three directions from eight axes (`kit\look\axes.json`: ground, palette, type, shapes, composition, texture, motion, music) that differ clearly from each other and from the register of built looks, and writes `look-draw.json` into the project. Ground, type and music repeat no value of the last two built looks, because they are what you see and hear first.
+2. **Look trial** in `look-trial\` in the project: `python -X utf8 tools\film.py new look-trial --no-npm` creates it including fonts, `python -X utf8 tools\film.py --project look-trial preview` builds it with the main project's tools. Each direction is built as one keyframe of the same core moment, three scenes, each sets its variables at its root and its background via `scene.background`; `preview` shows them large in the scene sheets and side by side in `phone_360px_keyframes.png`.
+3. **Judgment instead of choice**: per candidate only "carries the thought" or "does not carry it", each with a one-sentence reason (legibility for the audience, the thought can be shown in this visual language, brand requirements). Then `film.py look --choose 1,3` with the numbers that carry: the script draws one of them with the draw's seed and writes it to `look-draw.json`. If only one carries, `--choose <number> --reason single`. If none carries, `film.py look --choose none`: draw once more in the project; if again none carries, you decide with a justification and record it with `--choose <number> --reason agent` (before the second draw the tool rejects `agent`). Every earlier draw stays as `look-draw.old-<n>.json`. Why: in two out of two trial runs, two agents chose the same look from different draws (kraft cardboard, "hands-on, not IT-like"), dark and full-color candidates failed both times; the randomness was in the draw, the model's preference in the choice (2026-12-13).
+4. At most two axes of the drawn candidate may be swapped for another value, each with a justification.
+5. A client's brand requirements and the approved look of a series take precedence over the draw; the draw then applies only to the axes they leave free. If the film is for third parties or starts a series, Lukas sees the look trial and chooses; his judgment takes precedence over the draw. Order: show the look trial, wait for his answer, only then `--choose <number> --reason lukas`; before his answer no choice is saved, not even a drawn one. Why: a saved choice cannot be overwritten, so his judgment would come too late (Codex review 14, 2026-12-13).
+6. `look.md` in the project records: seed, the three candidates, carries or does not carry with reason per candidate, the drawn choice and every deviation.
+
+Why: two films by different agents shared the same base layer (warm paper with grain, the same three fonts in the same roles, felt piano in D major), because template and reference offered a finished look and language models pick the obvious without a nudge. Real variety needs real randomness from a script and a template that does not invite keeping it (2026-12-13). So the template carries only gray placeholders; as long as they are in `style.css`, `preview`, `check` and `render` report the notice `template_look`.
+
+## Register
+
+After delivery the lead enters the look in `kit\look\used.json` (film, date, the id per axis); the building agent supplies this line with the delivery. Why: the draw only avoids looks it knows (2026-12-13).
+
+## The look is a decision Lukas sees
+
+Before more than the keyframes exist, Lukas gets to see the sheet if the film is for third parties or starts a series. Why: the first version of the course lesson in dark website colors failed after the complete build ("the colors clash"); the light version with one accent was accepted (2026-11-29). A sheet costs minutes, a rebuild hours. Record his judgment with its reason in the project; for the collage prototype the reason for the dissatisfaction is still missing today.
+
+## Color
+
+Fixed rules:
+
+- Contrast for text at least 4.5 to 1, for large type 3 to 1. A brand color that looks good as an area often needs a darker variant for text.
+- Red and green only as meaning (wrong, right), never as decoration.
+- Neighboring areas differ in lightness, not only in hue.
+- An accent, if the palette has one, marks what matters right now and nothing else.
+
+Taste: ground and palette are in `look.md`. In painted and paper-like looks pure black and white look harsh; there ink is a warm dark. Gradients, glow and glass surfaces are allowed if `look.md` justifies them as the film's idea; unjustified they remain the signature of generated films (2026-12-13).
+
+## Type
+
+Fixed rules:
+
+- Five sizes per film are enough. Starting values for 1080 pixels height: display 200 to 260, big number 112 to 132, title 64 to 84, label 44, note 28 to 36.
+- Lower limit: 2.6 % of the short side of the frame (28 pixels at 1080). For films embedded small or watched on a phone, 40 pixels; the type in Video B had to grow by 20 to 40 % afterwards.
+- Titles at most two lines and six words per line, broken by hand. All titles of a film on the same edge or axis (which one, the axis `composition` says).
+- At most about 25 words on screen at the same time.
+- Fonts live as files in the project (`assets\fonts`, with the glyphs for umlauts and ß) and are loaded before the first frame. System font only if the film is never built on another machine.
+- No dashes in on-screen text, prefer a colon or comma (Lukas' writing style).
+
+Taste: character and roles of the fonts come from the axis `type` in `look.md`; few families, each with a clearly different role. Typography is the cheapest lever for a professional picture (2026-12-10). The seven families in `kit\fonts` (Instrument Sans, Instrument Serif, JetBrains Mono, Caveat as handwriting, Oswald as a condensed display face, Bitter as a slab serif, Fraunces as a display face with character; `new` installs them including license) are the stock available without download, not a prescription for roles; with them every value of the axis `type` can be built from the kit (2026-12-13). Any other free font with a license file in the project is equally allowed. The same distribution as a film in the register (grotesque for everything, italic serif as the highlight, mono for labels) is not a decision but the habit the draw is meant to break (2026-12-13).
+
+## Composition
+
+- Margins: text and important elements stay within 90 % of the area, titles within 80 %. At 1080 pixels height that is at least 60 to 80 pixels of distance; in Video A a card stuck 15 pixels from the edge.
+- Every picture has a center of gravity. Empty space is intended or a mistake: in our own films one element often stood in a corner and two thirds were empty.
+- The bottom fifth stays free for subtitles if the film gets them. This also applies to the permanent notice (AI notice, source): at the bottom left, subtitles covered it on long lines (2026-12-11). The kit does not check this; a check frame with the subtitle file burned in shows it.
+- Elements cover each other only on purpose. After every move of an element, check its neighbors in the still (a covered chip in Video A was only caught by the fact check).
+- Half-covered text stays readable as half a word and is distracting; show it fully or cover it fully.
+- Elements that shrink become unreadable: text that is still on screen after scaling down must keep the lower limit or give way.
+- The first frame is the thumbnail in every feed: sharp, not empty, not just a logo.
+
+## Imagery
+
+The criticism of the model film was: good illustrations, too little actual animation. So plan what can change about an image before you generate it.
+
+- **Drawn in code** (SVG, canvas): everything that should deform, draw itself or transform. Simple vector shapes as a substitute for illustrations look plain (collage prototype); draw in code what needs motion and fetch the rest as images.
+- **Generated images**: textures, illustrations, objects. Rules from the promo videos:
+  - Several motifs on one collection sheet per call, on white, without shadows; cut them out afterwards. Three calls per film were enough.
+  - A fixed style block at the end of every prompt (technique, palette as hex values, stroke width), optionally a reference image. For strict two-color work, additionally a palette remap in the script.
+  - No text in the image: all text is set in code. The prompt excludes letters, numbers, logos and watermarks.
+  - Order motifs in parts if parts should move (character and arm, object and lid).
+  - A photo in an illustrated film breaks the style; if it must be, as an object in the picture (print, card) and in the film's color space.
+  - Models and prices change: check the catalog before the first call (skill `openrouter`). As of 2026-10: one image about 0.14 USD; one model kept two colors more strictly, another delivered native 16:9.
+- **Real material**: screen recordings of the real interface instead of rebuilt ones. If an animated pointer points at a control, its position is measured on the screenshot. Embedded material with a low frame rate stutters even in the 60-frame master.
+- **Symbols with history**: for historical or folkloric imagery, set the symbol limits before generating and look at the finished stills specifically for them, including ornaments that happen to look like a loaded sign (Video C: one figure had to be retouched).
+- **Logos**: only as the rights holder's original file, unchanged; otherwise the word mark as text. No third-party logos at all.
+
+## Texture
+
+Grain, vignette and other textures only if the look demands it (axis `texture` in `look.md`); the template has grain switched off because it was in every film, whether it needed it or not (2026-12-13). If used, they lie as a separate layer above the picture and are seeded. Grain multiplies the file size: the web version then needs a bitrate cap. Low-frequency noise with too much contrast produces cloudy patches on large areas (seen in one of our own films).
+
+## Formats
+
+Width, height and frame rate are in the script header. Landscape 1920 × 1080 is the default; for portrait (1080 × 1920) the composition is rebuilt, not cropped, and room stays free at the top, bottom and right for the platform's controls. Decide the format in phase 0.
+
+## AI notice
+
+A notice of AI generation goes on screen only on request (`brief.md`, "Law"). If it comes, it is an element of the composition from the first frame and is planned along; burned in afterwards it collided with a label and cost a second encode.

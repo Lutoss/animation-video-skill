@@ -1,80 +1,82 @@
-# Idee, Dramaturgie, Drehbuch
+# Idea, dramaturgy, script
 
-Lies das, bevor du eine Szene planst. Die häufigste Kritik an agentengebauten Filmen betrifft nicht die Technik: Der Film sieht fertig aus und sagt wenig, wirkt wie ein Schulungsvideo aus der Konserve, und alles läuft in einem einzigen zügigen Tempo, sodass Momente vorbei sind, bevor man sie versteht (Reddit-Thread zum Vorbildfilm 09/2026; ClaudeAnimationBase, Animation Guide).
+Read this before you plan a scene. The most common criticism of agent-built films is not about technique: the film looks finished and says little, feels like a canned training video, and everything runs at one brisk pace, so moments are over before anyone understands them (Reddit thread on the model film 2026-09; ClaudeAnimationBase, Animation Guide).
 
-## Ein Gedanke
+## One thought
 
-Schreib in einem Satz auf, was der Zuschauer nach dem Film denken oder tun soll. Alles, was diesem Satz nicht dient, kommt nicht hinein. Ein Film von 60 Sekunden trägt einen Gedanken, eine Lektion von vier Minuten ein bis drei Begriffe und eine Faustregel.
+Write down in one sentence what the viewer should think or do after the film. Anything that does not serve this sentence stays out. A 60-second film carries one thought; a four-minute lesson carries one to three terms and one rule of thumb.
 
-## Drei Storylines, bevor eine gebaut wird
+## Three storylines before one is built
 
-Schreib drei wirklich verschiedene Wege zum selben Gedanken in je drei bis fünf Sätzen auf (anderer Einstieg, andere Bildwelt, anderer Schluss), wähle einen und halte fest, warum. Warum: Der erste Einfall eines Modells ist der Durchschnitt aller ähnlichen Filme; erst der Vergleich macht sichtbar, was daran austauschbar ist.
+Write down three genuinely different paths to the same thought, three to five sentences each (different opening, different visual world, different ending), pick one and record why. Why: a model's first idea is the average of all similar films; only the comparison shows what is interchangeable about it.
 
-Benenne dabei die Standardlösungen, die dieser Film nicht benutzt, zum Beispiel: Aufzählung mit drei Kacheln, Glühbirne für die Idee, Zahnräder für den Prozess, Titel fliegt von unten herein, Abschluss mit Logo auf weißem Grund. Nach dem ersten Render prüfst du, welche davon trotzdem im Film stehen.
+While doing this, name the stock solutions this film does not use, for example: a list with three tiles, a light bulb for the idea, gears for the process, a title flying in from below, an ending with a logo on white. After the first render, check which of them ended up in the film anyway.
 
-## Bausteine eines kurzen Films
+## Building blocks of a short film
 
-Richtwerte für 30 bis 60 Sekunden (HyperFrames, `story.md`):
+Guide values for 30 to 60 seconds (HyperFrames, `story.md`):
 
-| Teil | Anteil | Aufgabe |
+| Part | Share | Job |
 |---|---|---|
-| Einstieg | rund 8 % | Eine Frage, eine Behauptung oder ein Bild, das sofort etwas will. Das erste Bild ist das Vorschaubild: nie leer, nie nur Logo. |
-| Spannung | rund 12 % | Das Problem so konkret, dass der Zuschauer es wiedererkennt. |
-| Wendung | rund 8 % | Der eine Gedanke. |
-| Beleg | rund 40 % | Wie es geht, in zwei bis vier Schritten. |
-| Auflösung | rund 20 % | Das Ergebnis; liegt bei 60 bis 80 % der Laufzeit. |
-| Schluss | rund 8 % | Eine Zeile, die bleibt, und die Endkarte mit zwei bis drei Sekunden Stand. |
+| Hook | about 8 % | A question, a claim or an image that immediately wants something. The first frame is the thumbnail: never empty, never just a logo. |
+| Tension | about 12 % | The problem, so concrete that the viewer recognizes it. |
+| Turn | about 8 % | The one thought. |
+| Proof | about 40 % | How it works, in two to four steps. |
+| Resolution | about 20 % | The result; sits at 60 to 80 % of the runtime. |
+| Close | about 8 % | One line that sticks, and the end card held for two to three seconds. |
 
-Das Ende reimt sich auf den Anfang (dasselbe Bild verwandelt, dieselbe Frage beantwortet). Ein Motiv trägt durch den ganzen Film: ein Gegenstand, eine Linie, eine Figur, die sich entwickelt. In den eigenen Filmen waren der Fragezettel (Video A) und das Flechtband (Video C) die Stellen, an denen der Film wie ein Stück wirkte und nicht wie Folien.
+The ending rhymes with the opening (the same image transformed, the same question answered). One motif carries through the whole film: an object, a line, a character that develops. In our own films, the question note (Video A) and the braided band (Video C) were the places where the film felt like one piece and not like slides.
 
-Plane die Länge mit Luft: 50 bis 55 Sekunden, wenn 60 die Grenze ist.
+Plan the length with slack: 50 to 55 seconds when 60 is the limit.
 
 ## Reads
 
-Ein **Read** ist eine Sache, die der Zuschauer verstehen muss: ein Wort lesen, einen Gegenstand erkennen, eine Veränderung bemerken, eine Ursache mit ihrer Wirkung verbinden. Reads sind die Einheit, in der ein Film geplant wird.
+A **read** is one thing the viewer has to understand: read a word, recognize an object, notice a change, connect a cause with its effect. Reads are the unit a film is planned in.
 
-- Schreib je Einstellung die Reads in der Reihenfolge auf, in der sie passieren, jeden mit Beginn und Ende.
-- Zwei wichtige Reads laufen nie gleichzeitig. Erst die Ursache, dann die Reaktion.
-- Bewegung darf schnell sein, Bedeutung wird gehalten: Nach jedem Read bleibt das Bild so lange ruhig, wie man zum Verstehen braucht. Für Text gilt die Lesezeit `0,5 s + 0,3 s je Wort`; die letzte Zeile eines Films steht mindestens 2 Sekunden.
-- Zähle nach: Ein Beispiel aus dem Animation Guide packte sieben Reads in 1,3 Sekunden; verständlich wurde die Stelle erst mit rund 4 Sekunden.
+- For each shot, write down the reads in the order they happen, each with start and end.
+- Two important reads never run at the same time. First the cause, then the reaction.
+- Motion may be fast, meaning is held: after each read the image stays still as long as it takes to understand. For text, the reading time is `0.5 s + 0.3 s per word`; the last line of a film stays at least 2 seconds.
+- Count it: one example from the Animation Guide packed seven reads into 1.3 seconds; the passage only became understandable at about 4 seconds.
 
 ## Storyboard
 
-Eine Textdatei oder Tabelle, eine Zeile je Einstellung:
+A text file or table, one row per shot:
 
-| Feld | Inhalt |
+| Field | Content |
 |---|---|
-| Marke | Das gesprochene Wort (oder der Takt), an dem die Einstellung beginnt |
-| Bild | Was zu sehen ist, als Beschreibung des gesetzten Zustands |
-| Reads | Nummeriert, mit Dauer |
-| Bewegung | Was sich bewegt und warum; was ruhig bleibt |
-| Übergang hinein | Art und sichtbare Ursache (siehe `bewegung.md`) |
-| Ton | Sprechtext der Einstellung, Musik, Geräusch mit Ursache im Bild |
+| Marker | The spoken word (or the beat) at which the shot begins |
+| Picture | What is visible, described as the set state |
+| Reads | Numbered, with duration |
+| Motion | What moves and why; what stays still |
+| Transition in | Kind and visible cause (see `motion.md`) |
+| Sound | Narration of the shot, music, sound effect with a cause in the picture |
 
-In jeder Einstellung passiert etwas. Eine Einstellung dauert im Mittel 1,8 bis 4 Sekunden; eine einzelne Behandlung trägt nach etwa 6 Sekunden nicht mehr, dann braucht das Bild eine neue Information oder einen neuen Ausschnitt.
+Something happens in every shot. A shot lasts 1.8 to 4 seconds on average; a single treatment stops carrying after about 6 seconds, then the picture needs new information or a new framing.
 
-Bei der Serie ersetzt das Drehbuch-JSON das Storyboard; die Reads stehen dort als Marken im Sprechtext.
+For a series, the script JSON replaces the storyboard; the reads are there as markers in the narration.
 
-## Sprechtext
+Do not name a marker `{start}`, `{visible}` or `{end}`. Why: these names are the engine's scene anchors; a marker with one of them would be placed on the scene boundary instead of on its word, so the script check rejects them.
 
-- Tempo für die Planung: rund 145 Wörter je Minute, also etwa 2,4 Wörter je Sekunde. 55 Sekunden tragen 95 bis 115 Wörter.
-- Jede Zeile besteht den Löschtest: Fehlt sie, fehlt etwas.
-- Der Bildtext wiederholt den gesprochenen Satz nicht wörtlich; er zeigt das eine Wort, die Zahl oder das Bild, das der Satz meint. Zahl und Pointe erscheinen mit ihrem gesprochenen Wort, nie am Satzanfang davor (in der Probelektion stand die Pointe bis zu 6,5 Sekunden zu früh im Bild).
-- Eigennamen mit unsicherer Aussprache stehen am Satzende vor einer Pause, oder nur im Bild (Begründung in `ton.md`).
-- Sätze so bauen, dass Takes von 30 bis 60 Wörtern entstehen; kein Segment unter etwa 12 Wörtern.
-- Zahlen im Sprechtext ausschreiben.
-- Eine KI-Stimme spricht nicht in der Ich-Form einer echten Person und gibt sich nicht als sie aus.
+## Narration
 
-## Film ohne Stimme
+- Pace for planning: about 145 words per minute, so about 2.4 words per second. 55 seconds carry 95 to 115 words.
+- Every line passes the deletion test: if it is missing, something is missing.
+- On-screen text does not repeat the spoken sentence word for word; it shows the one word, number or image the sentence means. Number and punchline appear with their spoken word, never before it at the start of the sentence (in the trial lesson the punchline was on screen up to 6.5 seconds too early).
+- Proper names with uncertain pronunciation go at the end of a sentence before a pause, or only on screen (reason in `sound.md`).
+- Build sentences so that takes of 30 to 60 words result; no segment under about 12 words.
+- Write out numbers in the narration.
+- An AI voice does not speak in the first person of a real person and does not pose as one.
 
-Ohne Stimme muss das Bild die Erklärung tragen; der Text benennt nur, was man gerade gesehen hat.
+## Film without voice
 
-- **Abdecktest**: Denk dir im Bogen alle Sätze weg. Ist noch zu erkennen, was passiert und was sich ändert? Wenn nein, ist es ein Foliensatz mit Dekoration. Im Praxistest (06.12.2026) trug der Teil, in dem eine geänderte Codezeile den Ball umfärbt, ohne Text; der Teil mit Satz oben, Bild links, Code unten tat es nicht.
-- Ein Satz ist ein Read und konkurriert mit dem Bild. Erst passiert etwas, dann steht der Satz dazu, oder umgekehrt; nie liest der Zuschauer, während sich das Wichtige bewegt.
-- Sätze kommen aus der Handlung (an dem Gegenstand, den sie meinen), statt immer an derselben Stelle über dem Bild zu erscheinen.
-- Höchstens sechs bis acht Wörter je Satz und ein Satz zur Zeit. Die Zeit zum Lesen entsteht durch Pausen, nicht durch mehr Text.
-- Der Schluss verwandelt das Anfangsbild (es zeigt die Folge dessen, was der Film gezeigt hat). Anfangsbild plus Titel ist eine Endkarte und keine Pointe.
+Without a voice, the picture has to carry the explanation; the text only names what was just seen.
 
-## Wahrheit
+- **Cover test**: imagine all sentences removed from the sheet. Can you still tell what happens and what changes? If not, it is a slide deck with decoration. In the field test (2026-12-06) the part where a changed line of code recolors the ball worked without text; the part with a sentence on top, picture on the left, code below did not.
+- A sentence is a read and competes with the picture. First something happens, then the sentence appears with it, or the other way round; the viewer never reads while the important thing moves.
+- Sentences come out of the action (at the object they refer to) instead of always appearing at the same place above the picture.
+- At most six to eight words per sentence and one sentence at a time. Time to read comes from pauses, not from more text.
+- The ending transforms the opening image (it shows the consequence of what the film showed). Opening image plus title is an end card, not a punchline.
 
-Sobald der Film etwas über eine echte Firma, ein Produkt oder einen Sachverhalt behauptet, gilt `auftrag.md`, Abschnitt „Fakten und Quellen“: Jede Aussage in Bild und Ton hat eine Quelle mit wörtlichem Zitat, und sie reicht nicht weiter als die Quelle. In einem Vergleich von vier Video-Skills fügten drei eine Behauptung hinzu, die in der Vorlage nicht stand.
+## Truth
+
+As soon as the film claims something about a real company, a product or a fact, `brief.md`, section "Facts and sources", applies: every statement in picture and sound has a source with a verbatim quote, and it reaches no further than the source. In a comparison of four video skills, three added a claim that was not in the original.

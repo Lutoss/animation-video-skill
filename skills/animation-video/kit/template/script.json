@@ -1,0 +1,27 @@
+{
+  "title": "Template: Motion with intent",
+  "language": "en",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "no_voice": true,
+  "voice": "",
+  "direction": "",
+  "pronunciation": [],
+  "lead_in": 0,
+  "pause": 0,
+  "lead_out": 0.6,
+  "ai_notice": "",
+  "checks": {},
+  "segments": [
+    { "id": "opening", "text": "Motion with intent. {sub}Arrive. Spring. Leave.",
+      "scene": { "kind": "opening", "content": { "title": "Motion with intent", "subtitle": "Arrive. Spring. Leave." } } },
+    { "id": "shapes", "text": "Arrive three ways: {overshoot}Overshoot, {spring}Spring, {triangle}Line.", "pause_before": 2.0,
+      "scene": { "kind": "shapes", "transition": { "kind": "push", "direction": "left" },
+                 "content": { "heading": "Three ways to arrive", "names": ["Overshoot", "Spring", "Line"] } } },
+    { "id": "line", "text": "{number}30 frames per second.", "pause_before": 2.3,
+      "scene": { "kind": "line", "transition": { "kind": "iris", "x": 0.26, "y": 0.47, "duration": 0.7 },
+                 "content": { "number": 30, "unit": "frames per second", "sentence": "Every frame follows from the time." } } },
+    { "id": "sentence", "text": "{sentence}Every frame follows from the time.", "pause_before": 1.0 }
+  ]
+}

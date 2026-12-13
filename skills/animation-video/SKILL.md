@@ -3,70 +3,70 @@ name: animation-video
 description: "Load before building a video or animation as code (HTML/JS scenes rendered frame by frame in headless Chromium, FFmpeg, AI voice, music): promo film, explainer, course lesson, short motion clip. Also before revising or reviewing one."
 ---
 
-# Video und Animation als Code
+# Video and animation as code
 
-Ein Film entsteht hier als Programm: Szenen in HTML, CSS, SVG und Canvas, Bild für Bild in Headless-Chromium gerendert, FFmpeg kodiert und mischt, dazu KI-Stimme und nach Bedarf Musik und generierte Bilder. Kein Videomodell, kein Schnittprogramm. Der Skill bringt den Baukasten (`kit\`), das Handwerk (`references\`) und die Lehren aus sechs eigenen Filmen und der Auswertung fremder Projekte (Stand 06.12.2026).
+Here a film is made as a program: scenes in HTML, CSS, SVG and canvas, rendered frame by frame in headless Chromium, FFmpeg encodes and mixes, plus an AI voice and, as needed, music and generated images. No video model, no editing software. The skill brings the kit (`kit\`), the craft (`references\`) and the lessons from six of our own films and the evaluation of other people's projects (as of 2026-12-06).
 
-Die Technik war in den eigenen Filmen nie das Problem. Schwach waren sie dort, wo niemand gemessen und niemand hingesehen hat: Bewegung, Rhythmus, Komposition. Deshalb gilt für jeden Film: erst die Idee und die **Reads**, dann Schlüsselbilder, dann Bewegung, und nach jedem Schritt ansehen.
+The technique was never the problem in our own films. They were weak where nobody measured and nobody looked: motion, rhythm, composition. So for every film: first the idea and the **reads**, then keyframes, then motion, and look after every step.
 
-## Erst prüfen, ob es das richtige Werkzeug ist
+## First check whether this is the right tool
 
-- Gefilmtes Material, Fotorealismus oder ein Videomodell: Skill `agent-orchestration`, dort die Referenz zu Bild- und Videoerzeugung.
-- Räumliche 3D-Szenen: Skill `threejs-3d`; der Render-Vertrag unten gilt dort genauso.
-- Eine interaktive Seite, die im Browser bleibt und nie MP4 wird: normales Frontend, dieser Skill nur für `references\bewegung.md`.
+- Filmed footage, photorealism or a video model: skill `agent-orchestration`, there the reference on image and video generation.
+- Spatial 3D scenes: skill `threejs-3d`; the render contract below applies there just the same.
+- An interactive page that stays in the browser and never becomes an MP4: normal frontend, this skill only for `references\motion.md`.
 
-## Zwei Betriebsarten
+## Two modes
 
-- **Einzelstück** (Werbefilm, Erklärfilm, Clip von 10 bis 90 s): freie Szenen als Code, eigene Bildwelt, Musikbett, Kamera, Übergänge mit Idee. Der Aufwand steckt in Gestaltung und Prüfschleife.
-- **Serie** (Kurslektionen, 2 bis 5 min, viele Stück): Drehbuch-JSON mit festen Szenenarten, nur Stimme. Der Aufwand steckt in der ersten Folge; ihr Look wird von Lukas abgenommen, bevor die zweite entsteht (die erste, dunkle Kursfassung fiel durch, 29.11.2026).
+- **One-off** (promo film, explainer, clip of 10 to 90 s): free scenes as code, own imagery, music bed, camera, transitions with an idea. The effort goes into design and the review loop.
+- **Series** (course lessons, 2 to 5 min, many episodes): script JSON with fixed scene kinds, voice only. The effort goes into the first episode; its look is approved by Lukas before the second is made (the first, dark course version failed, 2026-11-29).
 
-## Der Vertrag
+## The contract
 
-Diese sieben Punkte gelten in jedem Film. Die meisten prüft der Baukasten; wo er es nicht kann, steht es dabei.
+These seven points apply in every film. The kit checks most of them; where it cannot, that is noted.
 
-1. **Jedes Bild ist eine reine Funktion der Zeit.** `renderFrame(t)` setzt den ganzen Zustand; kein Zustand zwischen Bildern, keine CSS-Animationen oder -Transitions, kein ungeseedeter Zufall, keine Echtzeit-Uhr. Warum: Die Abschnitte werden parallel und Bilder außer der Reihe gerendert; was vom Vorbild abhängt, fehlt im MP4, obwohl es im Standbild da war.
-2. **Der Ton ist die Uhr.** Erst die fertige Stimme, daraus Wortzeiten, dann hängt jedes Bildereignis an einer **Marke** im Sprechtext. Bei Filmen ohne Stimme ist der Lesetext die Uhr (Kopffeld `ohne_stimme`, die Zeitleiste kommt aus der Schätzung, Pausen strecken die Lesezeit), bei reinen Musikfilmen das Beat Sheet. Sekundenzahlen im Szenencode sind die Ausnahme. Warum: Eine neue Aufnahme verschiebt alles; mit Marken wandert das Bild mit.
-3. **Die Filmlänge wird an genau einer Stelle berechnet** (die Zeitleiste). Bild, Ton und Untertitel lesen sie.
-4. **Gestaltung vor Menge.** Kein Szenencode vor Storyboard mit Reads, kein Vollrender vor geprüften Schlüsselbildern, keine zweite Folge vor abgenommener erster.
-5. **Ansehen ist Pflicht, und zwar das Richtige.** Bögen für Komposition, Streifen für Bewegung, das fertige MP4 für alles, was nur im Lauf auffällt. Was nur ein Mensch beurteilen kann (Klang, Aussprache einmaliger Namen, Tempo-Gefühl, Ruckeln), steht als offener Punkt in der Abgabe und wird nicht als geprüft gemeldet.
-6. **Messen schlägt Urteilen.** Lautheit, Wortlaut der Takes, Lesezeit, Überlappung und Ränder misst der Baukasten; die Aussprache von Namen, die mehrfach vorkommen, misst ein eigenes Skript im Projekt (`references\ton.md`). KI-Hör- und Sichtprüfer liefern Hinweise, nie die Freigabe (dieselbe Mischung bekam 6,5 und 9,8 von 10; ein Prüfer meldete behobene Mängel, die es nicht gab).
-7. **Bezahltes nur im freigegebenen Budget.** Stimme, Transkription, Musik und Bilder laufen über OpenRouter und sind Tier 1 nach `agent-orchestration`: Go von Lukas mit Betrag, Stoppgrenze im Drehbuch, eigenes Kostenprotokoll je Projekt.
+1. **Every frame is a pure function of time.** `renderFrame(t)` sets the whole state; no state between frames, no CSS animations or transitions, no unseeded randomness, no real-time clock. Why: the sections are rendered in parallel and frames out of order; whatever depends on the previous frame is missing in the MP4, although it was there in the still.
+2. **The sound is the clock.** First the finished voice, word timings from it, then every picture event hangs on a **marker** in the narration. In films without a voice the reading text is the clock (header field `no_voice`, the timeline comes from the estimate, pauses stretch the reading time), in pure music films the beat sheet. Second values in scene code are the exception. Why: a new recording shifts everything; with markers the picture moves along.
+3. **The film length is computed in exactly one place** (the timeline). Picture, sound and subtitles read it.
+4. **Design before volume.** No scene code before a storyboard with reads, no look without a draw and a look trial, no full render before checked keyframes, no second episode before the first is approved.
+5. **Looking is mandatory, and at the right thing.** Sheets for composition, strips for motion, the finished MP4 for everything that only shows in playback. What only a human can judge (sound, pronunciation of one-off names, sense of pace, stutter) stands as an open point in the delivery and is not reported as checked.
+6. **Measuring beats judging.** The kit measures loudness, wording of the takes, reading time, overlap and margins; the pronunciation of names that occur several times is measured by a separate script in the project (`references\sound.md`). AI listening and visual reviewers provide hints, never the approval (the same mix got 6.5 and 9.8 out of 10; a reviewer reported fixed defects that did not exist).
+7. **Paid work only within the approved budget.** Voice, transcription, music and images run through OpenRouter and are tier 1 per `agent-orchestration`: go from Lukas with amount, stop limit in the script, own cost log per project.
 
-## Ablauf
+## Process
 
-Jede Phase endet an einem Tor. Erst wenn es erfüllt ist, beginnt die nächste; die Phasen danach sind bis dahin uninteressant.
+Every phase ends at a gate. Only when it is met does the next one begin; the phases after it do not matter until then.
 
-| Phase | Was entsteht | Tor | Lesen |
+| Phase | What is made | Gate | Read |
 |---|---|---|---|
-| 0 Auftrag | Brief: Zweck, Publikum, Länge, Format, Sprache, Quellen, Grenzen, Budget, Abgabe | Jede Zeile des Briefs ist gefüllt oder als offene Frage an Lukas benannt | `references\auftrag.md` |
-| 1 Werkbank | Projektordner aus dem Baukasten; der Beispielfilm der Vorlage ist gebaut | `film.py bild` läuft auf diesem Rechner durch, das MP4 liegt da | `kit\LIESMICH.md` |
-| 2 Idee und Drehbuch | Ein Gedanke, drei Storylines in Worten, eine gewählt; Storyboard mit Reads je Einstellung; Sprechtext | Jede Einstellung hat ihre Reads mit Dauer; kein Read überlappt einen anderen; jede Sachaussage hat ihre Quelle | `references\story.md` |
-| 3 Look und Schlüsselbilder | `stil.css`, Bildwelt, je Marke der gesetzte Zustand als statisches Bild (die Bögen von `vorschau` zeigen ein Bild je Marke) | Bögen angesehen; Seitenprüfung grün; in Handybreite lesbar. Bei Serie und bei jedem Film für Dritte: Lukas hat den Look gesehen | `references\bild.md` |
-| 4 Ton | Vorschau mit geschätzten Zeiten, dann Takes, Zeitleiste, Mischung | Jeder Take Wort für Wort gleich dem Skript; Namen, die mehrfach vorkommen, gemessen oder als Hörpunkt für Lukas notiert; Musik ohne Stimmen; Lautheit im Ziel. Film ohne Stimme: Zeitleiste aus dem Lesetext steht | `references\ton.md` |
-| 5 Bewegung | Szenen an Marken, Ein- und Ausstiege, Übergänge, Kamera | Jede Einstellung hat ihren Streifen; jeder Übergang hat eine sichtbare Ursache; die Liste „Woran man Generiertes erkennt“ ist abgehakt | `references\bewegung.md` |
-| 6 Prüfschleife | Befundliste, Korrekturen, Gegenprüfung | Keine offenen P0 und P1; frische Augen und eine andere Modellfamilie haben geprüft; Lieferschein geschrieben | `references\pruefung.md` |
-| 7 Abgabe | Master, Web-Fassung, Untertitel, Skript, Quellen, Kosten, Bericht | Endprüfung am fertigen MP4 grün; offene Hör- und Sehpunkte für Lukas als Liste mit Zeitstempel | `references\auftrag.md` |
+| 0 Brief | Brief: purpose, audience, length, format, language, sources, limits, budget, delivery | Every line of the brief is filled or named as an open question for Lukas | `references\brief.md` |
+| 1 Workbench | Project folder from the kit; the template's sample film is built | `film.py render` runs through on this machine, the MP4 exists | `kit\README.md` |
+| 2 Idea and script | One thought, three storylines in words, one chosen; storyboard with reads per shot; narration | Every shot has its reads with duration; no read overlaps another; every factual claim has its source | `references\story.md` |
+| 3 Look and keyframes | Look trial from the draw (`film.py look`, three tiles of the same core moment in `look-trial\`), carries/does not carry with reason per candidate, choice drawn (`film.py look --choose 1,3` with the numbers that carry), all in `look.md`; `style.css`, imagery, per marker the set state as a static image (the sheets from `preview` show one image per marker) | Judgments justified in `look.md`, choice drawn in `look-draw.json` (or by Lukas); no more `template_look` notice; sheets looked at; page check green; readable at phone width. For a series and for every film for third parties: Lukas has seen the look | `references\picture.md` |
+| 4 Sound | Preview with estimated timings, then takes, timeline, mix | Every take word for word equal to the script; voice profile read per voice, outliers re-recorded or noted as a listening point; names that occur several times measured or noted as a listening point for Lukas; music without voices; loudness on target. Film without voice: timeline from the reading text is in place | `references\sound.md` |
+| 5 Motion | Scenes on markers, entrances and exits, transitions, camera | Every shot has its strip; every transition has a visible cause; the list "How to spot generated films" is ticked off | `references\motion.md` |
+| 6 Review loop | Findings list, corrections, cross-check | No open P0 and P1; fresh eyes and a different model family have reviewed; delivery note written | `references\review.md` |
+| 7 Delivery | Master, web version, subtitles, script, sources, costs, report | Final check on the finished MP4 green; open listening and viewing points for Lukas as a list with timestamps | `references\brief.md` |
 
-Vor Phase 4 kostet nichts Geld. Die Vorschau mit geschätzten Zeiten reicht, um Drehbuch, Look und die meiste Bewegung zu bauen; die Stimme kommt, wenn das Drehbuch steht.
+Before phase 4 nothing costs money. The preview with estimated timings is enough to build script, look and most of the motion; the voice comes when the script is settled.
 
-Für das Lernen eines neuen Looks oder einer neuen Machart gilt der Zehn-Sekunden-Test: ein Satz, drei Schlüsselbilder, fertig gerendert und angesehen, bevor der ganze Film geplant wird.
+For learning a new look or a new style, the ten-second test applies: one sentence, three keyframes, fully rendered and looked at, before the whole film is planned.
 
-## Was wann zu lesen ist
+## What to read when
 
-| Aufgabe | Datei |
+| Task | File |
 |---|---|
-| Befehle, Drehbuchformat, Funktionen des Motors, Prüfungen und Schwellen | `kit\LIESMICH.md`, `kit\ton\LIESMICH-TON.md` |
-| Auftrag klären, Budget, Fakten und Quellen, Recht und KI-Hinweis, Abgabe, Auftrag an einen autonomen Lauf | `references\auftrag.md` |
-| Idee, Dramaturgie, Reads, Storyboard, Sprechtext | `references\story.md` |
-| Farbe, Schrift, Komposition, Ränder, generierte Bilder, Formate | `references\bild.md` |
-| Easing, Dauern, Staffelung, Übergänge, Kamera, Text in Bewegung, typische Schwächen | `references\bewegung.md` |
-| Stimme, Aussprache, Wortzeiten, Musik, Geräusche, Mischung | `references\ton.md` |
-| Fallen beim Rendern, Determinismus, Encoder, fremde Frameworks | `references\render.md` |
-| Bögen, Streifen, Befundliste, Gegenprüfung, was nur ein Mensch prüfen kann | `references\pruefung.md` |
+| Commands, script format, engine functions, checks and thresholds | `kit\README.md`, `kit\sound\README.md` |
+| Clarify the brief, budget, facts and sources, law and AI notice, delivery, assignment for an autonomous run | `references\brief.md` |
+| Idea, dramaturgy, reads, storyboard, narration | `references\story.md` |
+| Look draw and look trial, color, type, composition, margins, generated images, formats | `references\picture.md` |
+| Easing, durations, staggering, transitions, camera, text in motion, typical weaknesses | `references\motion.md` |
+| Voice, pronunciation, word timings, music, sound effects, mix | `references\sound.md` |
+| Rendering traps, determinism, encoder, third-party frameworks | `references\render.md` |
+| Sheets, strips, findings list, cross-check, what only a human can check | `references\review.md` |
 
-## Fertig heißt
+## Done means
 
-- Die Endprüfung des Baukastens ist am fertigen MP4 grün, und ihr Bericht liegt bei.
-- Der Lieferschein trennt drei Dinge: gemessen, an Bildern angesehen, von niemandem geprüft.
-- Bei Lukas liegt eine Liste der Stellen, die er hören oder im Lauf sehen muss, mit Zeitstempel. Ohne sie ist der Film gebaut, aber nicht abgenommen.
-- Nichts ist veröffentlicht oder verschickt; das entscheidet Lukas.
+- The kit's final check is green on the finished MP4, and its report is attached.
+- The delivery note separates three things: measured, looked at in images, checked by no one.
+- Lukas has a list of the places he has to hear or see in playback, with timestamps. Without it the film is built but not approved.
+- Nothing is published or sent; Lukas decides that.
