@@ -39,13 +39,15 @@ The agent starts with a brief and a storyboard. Nothing costs money before the v
 
 ### Example: a film about your own repo
 
-Open the agent in a repository and point it at what is there:
+Give the agent a repository and ask for a film about it:
 
 ```
-Use the animation-video skill. Read this repository and make a 60-second explainer film about it:
-why someone should use it, what it does, and what it does better than the usual way.
-English voice-over with music. Budget for paid calls: 2 USD.
+Use the animation-video skill. Read the repository at [repository link] and make a 60-second
+explainer film about it: why someone should use it, what it does, and what it does better
+than the usual way. English voice-over with music. Budget for paid calls: 2 USD.
 ```
+
+Replace `[repository link]` with the URL or a local path. If the agent is already running inside the repository, write "this repository" instead.
 
 That is how the film at the top was made: the agent was pointed at this skill's own folder and asked for a short explainer and promo film about it. It works for an info or promo film about any project the agent can read. The agent takes each statement in the film from the repository, keeps a list of sources next to the script, and hands back the film together with the spots you should watch and listen to yourself.
 
