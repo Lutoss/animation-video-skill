@@ -2,9 +2,9 @@
 
 An agent skill for building videos and animations as code: scenes in HTML, CSS, SVG and Canvas, rendered frame by frame in headless Chromium, encoded with FFmpeg, with AI voice and music on top. No video model, no editing software.
 
-[![The explainer film (63 s)](demo/poster.jpg)](https://github.com/Lutoss/animation-video-skill/raw/main/demo/explainer-en.mp4)
+https://github.com/user-attachments/assets/9223ca23-f939-4430-b910-8dea3e38a612
 
-**[Download the explainer film (63 s, English, MP4, 5.7 MB)](https://github.com/Lutoss/animation-video-skill/raw/main/demo/explainer-en.mp4)** · [subtitles](demo/explainer-en.vtt)
+The explainer film (63 s, English, with sound). Also in this repo: [MP4](https://github.com/Lutoss/animation-video-skill/raw/main/demo/explainer-en.mp4) · [subtitles](demo/explainer-en.vtt)
 
 The film was built with this skill by a coding agent (Claude Opus). Voice and music are AI-generated through OpenRouter; the animation is code. The English and the German version together took 74 paid API calls and cost 0.32 USD.
 
