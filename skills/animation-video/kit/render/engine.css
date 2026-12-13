@@ -4,9 +4,10 @@ html, body { margin: 0; padding: 0; overflow: hidden; background: #000; }
 *, *::before, *::after, *::marker { box-sizing: border-box; animation: none !important; transition: none !important; }
 #stage { position: relative; width: var(--mw-width, 1920px); height: var(--mw-height, 1080px); overflow: hidden;
   background: var(--ground, #f4f1ea); color: var(--ink, #1d1f24); -webkit-font-smoothing: antialiased; font-kerning: normal; }
-#under, #scenes, #over { position: absolute; inset: 0; }
-#scenes { isolation: isolate; }           /* fading with plus-lighter needs its own group */
-#over, #under { pointer-events: none; }
+/* only the three children of the stage: an own element with one of these ids keeps its own layout */
+#stage > #under, #stage > #scenes, #stage > #over { position: absolute; inset: 0; }
+#stage > #scenes { isolation: isolate; }           /* fading with plus-lighter needs its own group */
+#stage > #over, #stage > #under { pointer-events: none; }
 .mw-scene { position: absolute; inset: 0; display: none; overflow: hidden; }
 .mw-layer { position: absolute; inset: 0; transform-origin: 50% 50%; }
 .mw-word { display: inline-block; white-space: pre; }

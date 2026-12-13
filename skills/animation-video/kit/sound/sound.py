@@ -22,6 +22,9 @@ SR_TAKE = 24000
 SR_MIX = 48000
 WPM_PREVIEW = 140
 MARKER = re.compile(r"\{([A-Za-z0-9_]+)\}")
+# scene anchors of the engine; the same names as in film.py, so the direct sound commands refuse them too
+# (Codex review 15, round 2, 2026-12-13: sound.py takes would have paid for a script film.py refuses)
+RESERVED_MARKERS = ("start", "visible", "end")
 LANGUAGE_NAME = {"de": "German", "en": "English", "fr": "French", "es": "Spanish", "it": "Italian", "nl": "Dutch"}
 SOUND_DEFAULTS = {
     "tts_model": "google/gemini-3.8-flash-tts",
@@ -566,10 +569,13 @@ def make_takes(project):
 
 # ------------------------------------------------------------------ timeline
 def check_markers(d):
-    """Duplicate markers are an error (one marker = one point in time)."""
+    """Duplicate markers are an error (one marker = one point in time); so are the names of the scene anchors."""
     seen = set()
     for seg in d["segments"]:
         for m in MARKER.findall(seg.get("text", "")):
+            if m in RESERVED_MARKERS:
+                raise Aborted(f"marker {{{m}}} is reserved (segment {seg['id']}; scene anchor of the engine); "
+                              f"choose another name, such as {{{m}_word}}")
             if m in seen:
                 raise Aborted(f"marker {{{m}}} occurs twice (segment {seg['id']})")
             seen.add(m)

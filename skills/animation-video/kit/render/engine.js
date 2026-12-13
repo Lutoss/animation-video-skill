@@ -194,7 +194,7 @@
   }
 
   // ------------------------------------------------------------------ Scenes and transitions
-  const KINDS = {}, LAYERS = [];
+  const KINDS = Object.create(null), LAYERS = [];   // no prototype: a kind called "constructor" is unknown, not Object
   let SZ = [], FILMSZ = null, EDGES = [], FONT_ERRORS = [];
   const TR = {
     cut: { ease: 'linear', in() {}, out() {} },
@@ -262,7 +262,7 @@
       if (!s) throw new Error(`Segment "${id}" does not exist (time "${at}" in ${sz.id})`);
       base = part === 'end' ? s.end : s.start;
     } else {
-      const v = TL.markers[name];
+      const v = Object.hasOwn(TL.markers, name) ? TL.markers[name] : undefined;   // own entries only: 'valueOf' is no marker
       if (v === undefined) throw new Error(`Marker {${name}} is in no narration text (time "${at}" in ${sz.id})`);
       base = v;
     }
@@ -622,8 +622,8 @@
   }
 
   function info() {
-    const segTime = {}; TL.segments.forEach(s => (segTime[s.id] = s));
-    const markerSeg = {}; TL.segments.forEach(s => (s.words || []).forEach(w => (w.markers || []).forEach(m => (markerSeg[m] = s.id))));
+    const segTime = Object.create(null); TL.segments.forEach(s => (segTime[s.id] = s));
+    const markerSeg = Object.create(null); TL.segments.forEach(s => (s.words || []).forEach(w => (w.markers || []).forEach(m => (markerSeg[m] = s.id))));
     for (const [m, v] of Object.entries(TL.markers || {})) {   // marker without a following word (end of text): the last segment that has started by then
       if (m in markerSeg) continue;
       const s = TL.segments.filter(x => x.start <= v + 1e-6).pop();

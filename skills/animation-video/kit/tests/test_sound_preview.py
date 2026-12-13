@@ -18,7 +18,7 @@ sys.meta_path.insert(0, _Block())
 """
 
 SEGS = [
-    {"id": "a", "text": "{start}Hallo und willkommen zu diesem kurzen Film über einen ganz einfachen Gedanken, der hilft.",
+    {"id": "a", "text": "{opening}Hallo und willkommen zu diesem kurzen Film über einen ganz einfachen Gedanken, der hilft.",
      "scene": {"kind": "title"}},
     {"id": "b", "text": "Dann folgt der zweite Teil mit {pointe}genau dem Wort, auf das es ankommt, und einem Schluss.",
      "pause_before": 1.0},
@@ -68,10 +68,10 @@ class TestPreview(unittest.TestCase):
                 self.assertAlmostEqual(tl["segments"][1]["start"] - tl["segments"][0]["end"], 1.0, places=3)
                 w = tl["segments"][0]["words"][0]
                 self.assertEqual(set(w), {"w", "s", "e", "markers"})
-                self.assertEqual((w["w"], w["s"], w["markers"]), ("Hallo", 0.6, ["start"]))
+                self.assertEqual((w["w"], w["s"], w["markers"]), ("Hallo", 0.6, ["opening"]))
                 pointe = next(x for x in tl["segments"][1]["words"] if x["markers"] == ["pointe"])
                 self.assertEqual(pointe["w"], "genau")
-                self.assertEqual(tl["markers"], {"start": 0.6, "pointe": pointe["s"]})
+                self.assertEqual(tl["markers"], {"opening": 0.6, "pointe": pointe["s"]})
                 # 140 WPM: 14 words in a -> 14 * 60/140 s plus 0.25 s after the sentence period
                 self.assertAlmostEqual(tl["segments"][0]["end"] - 0.6, 14 * 60 / 140 + 0.25, places=2)
 
@@ -92,7 +92,7 @@ class TestPreview(unittest.TestCase):
         self.assertEqual(written, sorted(list(finished) + ["script.json", os.path.join("out", "_build", "timeline_preview.json")]))
 
     def test_duplicate_marker_aborts(self):
-        segs = [dict(SEGS[0]), dict(SEGS[1], text=SEGS[1]["text"].replace("{pointe}", "{start}"))]
+        segs = [dict(SEGS[0]), dict(SEGS[1], text=SEGS[1]["text"].replace("{pointe}", "{opening}"))]
         p = self.project(script(segs))
         r = h.sound_cli(p, "preview")
         self.assertEqual(r.returncode, 1)

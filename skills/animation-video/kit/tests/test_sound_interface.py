@@ -11,7 +11,7 @@ import sound
 
 def silent_script(**header):
     d = {"title": "Silent", "lead_in": 0, "pause": 0, "lead_out": 0.5, "budget_usd": 1.0,
-         "segments": [{"id": "a", "text": "{start}", "duration": 2.0, "scene": {"kind": "title"}},
+         "segments": [{"id": "a", "text": "{opening}", "duration": 2.0, "scene": {"kind": "title"}},
                       {"id": "b", "text": "", "duration": 3.0}]}
     d.update(header)
     return d
@@ -90,7 +90,7 @@ class TestStatus(unittest.TestCase):
         for field in ("music", "sfx"):
             with self.subTest(field=field):
                 d = silent_script(**({"music": {"file": "assets/bed.wav"}} if field == "music"
-                                     else {"sfx": [{"file": "assets/bed.wav", "marker": "start"}]}))
+                                     else {"sfx": [{"file": "assets/bed.wav", "marker": "opening"}]}))
                 p = self.project(d)
                 os.makedirs(os.path.join(p, "assets"))
                 file = os.path.join(p, "assets", "bed.wav")
@@ -131,7 +131,7 @@ class TestSilentFilm(unittest.TestCase):
         tl = h.read_json(os.path.join(p, "timeline.json"))
         self.assertIs(tl["silent"], True)
         self.assertEqual(tl["total"], 5.5)
-        self.assertEqual(tl["markers"], {"start": 2.0})
+        self.assertEqual(tl["markers"], {"opening": 2.0})
         self.assertFalse(os.path.exists(os.path.join(build, "sound.wav")))
         self.assertEqual(h.read_bytes(os.path.join(build, "_old", "sound.wav")), b"OLD SOUND TRACK")
         self.assertIs(h.read_json(os.path.join(build, "sound.json"))["silent"], True)
@@ -170,7 +170,7 @@ class TestFps(unittest.TestCase):
 
 def reading_script(**header):
     d = {"title": "Reading text", "no_voice": True, "lead_in": 0.5, "pause": 0.5, "lead_out": 0.5, "budget_usd": 1.0,
-         "segments": [{"id": "a", "text": "{start}Nur fünf Wörter hier drin."},
+         "segments": [{"id": "a", "text": "{opening}Nur fünf Wörter hier drin."},
                       {"id": "b", "text": "Dann ein zweiter {pointe}Satz zum Lesen.", "pause_before": 1.0},
                       {"id": "ende", "text": "", "duration": 2.0}]}
     d.update(header)
@@ -192,7 +192,7 @@ class TestNoVoice(unittest.TestCase):
         self.assertNotIn("WARNING", r.stderr)                    # 5 words < 12 would otherwise be a warning
         tl = h.read_json(os.path.join(p, "out", "_build", "timeline_preview.json"))
         self.assertEqual([s["silent"] for s in tl["segments"]], [True, True, True])
-        self.assertEqual(sorted(tl["markers"]), ["pointe", "start"])
+        self.assertEqual(sorted(tl["markers"]), ["opening", "pointe"])
         self.assertIs(tl["silent"], True)
         self.assertIn("WARNING: Segment a has 5 words", h.sound_cli(self.project(reading_script(no_voice=False)),
                                                                     "preview").stderr)   # counter-check with voice

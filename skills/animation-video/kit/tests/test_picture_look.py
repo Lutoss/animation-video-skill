@@ -28,6 +28,8 @@ def text_color(text):
     Both word orders and every noun the axes may use for lettering (Codex review 15, 2026-12-13: the English
     recogniser knew only "text", so "white type" or "light font" passed as no statement at all)."""
     import re
+    # the colour of the ground is no colour of the type: "white text on a dark ground" is light (review 15, round 2)
+    text = re.sub(r"\b(?:light|white|dark|black) (ground|background|surface|surfaces)\b", r"\1", text)
     noun = r"(?:text|type|font|fonts|lettering|ink)"
     light = re.search(rf"\b{noun}\b[^.;,]*\b(?:light|white)\b|\b(?:light|white) {noun}\b", text)
     dark = re.search(rf"\b{noun}\b[^.;,]*\b(?:dark|black)\b|\b(?:dark|black) {noun}\b", text)
@@ -319,7 +321,8 @@ class ColorPairs(unittest.TestCase):
         """the pair test above is only worth something if the recogniser reads the wordings (Codex review 15)"""
         for wording, color in (("white type on the ground", "light"), ("a light font for titles", "light"),
                                ("dark text throughout", "dark"), ("type in black", "dark"),
-                               ("lettering stays white", "light"), ("ink a warm dark instead of black", "dark")):
+                               ("lettering stays white", "light"), ("ink a warm dark instead of black", "dark"),
+                               ("white text on a dark ground", "light"), ("black ink on a light ground", "dark")):
             self.assertEqual(text_color(wording), color, wording)
         self.assertTrue(contradiction("light", "Pastel: dark text on every surface"))
         self.assertTrue(contradiction("dark", "Neon: white type only"))

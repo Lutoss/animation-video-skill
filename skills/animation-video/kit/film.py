@@ -5,7 +5,7 @@
   python -X utf8 tools\\film.py look [--seed N] [--count 3] [--redraw]   free: look draw from look\\axes.json into look-draw.json
   python -X utf8 tools\\film.py look --choose 1,3                     free: draws the choice among the candidates that carry
   python -X utf8 tools\\film.py preview          free: script, estimated timeline (sound.py preview), page check, sheets
-  python -X utf8 tools\\film.py check [--page-only]   page check and sheets with the best timeline; final check on an existing MP4
+  python -X utf8 tools\\film.py check [--page-only]   page check and sheets with the best timeline; final check on an existing MP4 (not with --page-only)
   python -X utf8 tools\\film.py render [--parts N]   checks, parallel rendering, MP4 (+ sound.wav), web version, poster, final check, build.json
   python -X utf8 tools\\film.py sound            sound.py takes (paid, budget in the script) and sound.py assemble
   python -X utf8 tools\\film.py all              sound, then render
@@ -53,7 +53,10 @@ MARKER = re.compile(r"\{([^{}]*)\}")
 # Free names that would collide with fixed English names (2026-12-13, Codex review 15): markers with the scene anchors
 # of engine.js timeAnchor, segment ids with the sum key in sound.json interpolated_words
 RESERVED_MARKERS = ("start", "visible", "end")
-RESERVED_SEGMENT_IDS = ("total",)
+RESERVED_SEGMENT_IDS = {"total": "key of the sum in sound.json",
+                        "film": "name of the film-wide layers in the check report"}
+# a JSON key "__proto__" is lost in the object literal of data.js (Codex review 15, round 2, 2026-12-13)
+UNUSABLE_NAMES = ("__proto__",)
 
 
 class Abort(Exception):
@@ -117,7 +120,9 @@ def check_script(p, d):
         if sid in ids:
             f.append(f"{sid}: duplicate id")
         if sid in RESERVED_SEGMENT_IDS:
-            f.append(f"{sid}: segment id is reserved (key of the sum in sound.json); choose another id")
+            f.append(f"{sid}: segment id is reserved ({RESERVED_SEGMENT_IDS[sid]}); choose another id")
+        if sid in UNUSABLE_NAMES:
+            f.append(f"{sid}: segment id cannot be used (JavaScript treats this name specially); choose another id")
         ids.add(sid)
         if not speaks(s):
             if not isinstance(s.get("duration"), (int, float)) or s.get("duration") <= 0:
@@ -125,6 +130,8 @@ def check_script(p, d):
         for m in MARKER.findall(s.get("text") or ""):
             if not re.fullmatch(r"[A-Za-z0-9_]+", m):
                 f.append(f"{sid}: marker {{{m}}} may only contain letters, digits, _")
+            elif m in UNUSABLE_NAMES:
+                f.append(f"{sid}: marker {{{m}}} cannot be used (JavaScript treats this name specially); choose another name")
             elif m in RESERVED_MARKERS:
                 f.append(f"{sid}: marker {{{m}}} is reserved (scene anchor {', '.join(RESERVED_MARKERS)} of the engine); choose another name, such as {{{m}_word}}")
             elif m in markers:

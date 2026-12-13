@@ -126,7 +126,7 @@
     const px = (v, ref) => v.endsWith('%') ? parseFloat(v) / 100 * ref : parseFloat(v);
     function ownMasks(x) {
       const out = [], cs = getComputedStyle(x);
-      if (x.classList && (x.classList.contains('mw-scene') || x.classList.contains('mw-layer') || x.id === 'scenes')) return out;
+      if (x.classList && (x.classList.contains('mw-scene') || x.classList.contains('mw-layer') || (x.id === 'scenes' && x.parentElement === stage))) return out;
       const b = x.getBoundingClientRect();
       if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') out.push({ type: 'rect', l: b.left, t: b.top, r: b.right, u: b.bottom });
       const cp = cs.clipPath;
