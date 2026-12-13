@@ -1,0 +1,3 @@
+/* Serienprojekt: Farben und Schrift über die Variablen von render\serie.css (--s-*) oder diese allgemeinen Variablen.
+   Eigene Filme bringen ihre Schrift als Datei mit (@font-face, assets\fonts\). */
+:root { --grund: #f4f5f7; }

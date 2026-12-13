@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Film</title>
+<link rel="stylesheet" href="motor.css">
+</head>
+<body>
+<div id="buehne"><div id="unter"></div><div id="szenen"></div><div id="ueber"></div></div>
+<script src="motor.js"></script>
+<script src="pruefung.js"></script>
+<script>
+  // ?daten=<file-URL von out\_bau\daten.js>&projekt=<file-URL des Projektordners, mit / am Ende>
+  // Reihenfolge: Daten, (Serie: serie.css + serie.js), stil.css des Projekts, szenen.js des Projekts, Motor.start().
+  // Skriptfehler (auch in szenen.js beim Laden) mit Datei und Zeile festhalten
+  window.addEventListener('error', e => {
+    if (!window.FEHLER) window.FEHLER = `${e.message} (${decodeURI(e.filename || '?').replace(/^.*\//, '')}:${e.lineno}:${e.colno})` + (e.error && e.error.stack ? '\n' + e.error.stack : '');
+  });
+  (function () {
+    const q = new URLSearchParams(location.search);
+    const projekt = q.get('projekt') || '';
+    const skript = src => new Promise((ok, fail) => {
+      const s = document.createElement('script'); s.src = src; s.onload = ok;
+      s.onerror = () => fail(new Error('nicht geladen: ' + decodeURI(src))); document.body.appendChild(s);
+    });
+    const stil = href => new Promise((ok, fail) => {
+      const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; l.onload = ok;
+      l.onerror = () => fail(new Error('nicht geladen: ' + decodeURI(href))); document.head.appendChild(l);
+    });
+    (async () => {
+      await skript(q.get('daten'));
+      const db = window.FILM.drehbuch;
+      if (db.serie) { await stil('serie.css'); await skript('serie.js'); }
+      await stil(projekt + 'stil.css');
+      if (window.FILM.hat_szenen !== false) await skript(projekt + 'szenen.js');
+      await window.Motor.start();
+    })().catch(e => { window.FEHLER = String(e && e.stack || e); console.error(window.FEHLER); });
+  })();
+</script>
+</body>
+</html>

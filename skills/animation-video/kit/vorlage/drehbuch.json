@@ -1,0 +1,27 @@
+{
+  "titel": "Vorlage: Bewegung mit Absicht",
+  "sprache": "de",
+  "breite": 1920,
+  "hoehe": 1080,
+  "fps": 30,
+  "ohne_stimme": true,
+  "stimme": "",
+  "regie": "",
+  "aussprache": [],
+  "vorlauf": 0,
+  "pause": 0,
+  "nachlauf": 0.6,
+  "ki_hinweis": "",
+  "pruefung": {},
+  "segmente": [
+    { "id": "auftakt", "text": "Bewegung mit Absicht. {unter}Ankommen. Federn. Gehen.",
+      "szene": { "art": "auftakt", "inhalt": { "titel": "Bewegung mit Absicht", "unterzeile": "Ankommen. Federn. Gehen." } } },
+    { "id": "formen", "text": "Drei Arten anzukommen: {ueberschwung}Überschwung, {feder}Feder, {dreieck}Linie.", "pause_davor": 2.0,
+      "szene": { "art": "formen", "uebergang": { "art": "schub", "richtung": "links" },
+                 "inhalt": { "ueberschrift": "Drei Arten anzukommen", "namen": ["Überschwung", "Feder", "Linie"] } } },
+    { "id": "linie", "text": "{zahl}30 Bilder pro Sekunde.", "pause_davor": 2.3,
+      "szene": { "art": "linie", "uebergang": { "art": "iris", "x": 0.26, "y": 0.47, "dauer": 0.7 },
+                 "inhalt": { "zahl": 30, "einheit": "Bilder pro Sekunde", "satz": "Jedes Bild folgt aus der Zeit." } } },
+    { "id": "satz", "text": "{satz}Jedes Bild folgt aus der Zeit.", "pause_davor": 1.0 }
+  ]
+}

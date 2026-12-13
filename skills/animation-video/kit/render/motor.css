@@ -1,0 +1,15 @@
+/* Grundgerüst des Motors. Größe der Bühne setzt motor.js aus dem Drehbuch (--breite, --hoehe).
+   Keine CSS-Animationen und keine Transitions: jeder Zustand kommt aus renderFrame(t). */
+html, body { margin: 0; padding: 0; overflow: hidden; background: #000; }
+*, *::before, *::after, *::marker { box-sizing: border-box; animation: none !important; transition: none !important; }
+#buehne { position: relative; width: var(--breite, 1920px); height: var(--hoehe, 1080px); overflow: hidden;
+  background: var(--grund, #f4f1ea); color: var(--tinte, #1d1f24); -webkit-font-smoothing: antialiased; font-kerning: normal; }
+#unter, #szenen, #ueber { position: absolute; inset: 0; }
+#szenen { isolation: isolate; }           /* Überblendung mit plus-lighter braucht eine eigene Gruppe */
+#ueber, #unter { pointer-events: none; }
+.szene { position: absolute; inset: 0; display: none; overflow: hidden; }
+.ebene { position: absolute; inset: 0; transform-origin: 50% 50%; }
+.mw-wort { display: inline-block; white-space: pre; }
+.mw-kante { position: absolute; display: none; pointer-events: none; }
+.mw-ki { position: absolute; }
+.mw-korn { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
