@@ -70,16 +70,6 @@ That creates a project from the template and renders its example film to `my-fil
 - For word timings and the final mix: a Python with numpy, scipy, torch and transformers; the first run downloads an alignment model of more than 1 GB
 - Details and optional tools: `skills/animation-video/kit/README.md` and `kit/sound/README.md`
 
-## Good to know
-
-- **Everything is in English since 2026-12-13**: skill text, commands, file names, script fields and messages. The film itself can be in another language: set `language` in `script.json` (German is supported for number words and labels).
-- **It comes straight from my own setup.** "Lukas" in the text is the person who orders and approves the film: read it as "you" or "your client". A few passages point to other skills of mine (`agent-orchestration`, `openrouter`, `threejs-3d`) that are not part of this repo; the kit runs without them. The full workflow asks for a review by a second model family before delivery.
-- **Built and tested on Windows 11 only.** Paths in the docs use backslashes.
-- **Known limits** are listed in `skills/animation-video/kit/README.md` under "Known limits". The last review of the page checks by a second model ended with "changes requested"; the remaining edge cases are documented there. Some sound tests skip themselves in a fresh clone because they need recordings that are not in the repo.
-- **The demo film was checked by measurements and by a second model**, which sent four sentences back for re-recording because they promised more than the skill does. Sound, pronunciation and the English wording were not checked by a native speaker.
-
-The idea came from a post on r/ClaudeAI about a film made this way; the method was taken from it, the text was not.
-
 ## License
 
 MIT, see [LICENSE](LICENSE). The fonts under `skills/animation-video/kit/fonts` (Instrument Sans, Instrument Serif, JetBrains Mono, Caveat, Oswald, Bitter, Fraunces) are licensed under the SIL Open Font License; each folder carries its `OFL.txt`.
