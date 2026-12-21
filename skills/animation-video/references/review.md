@@ -6,7 +6,7 @@ Read this before the first complete render and before every delivery. The review
 
 | Check | Finds | Does not find |
 |---|---|---|
-| Automated (page check, final check) | Text outside, overlap, too small or wrong font, too short reading time, idle stretches, wrong length, loudness, seams | Whether the picture looks good |
+| Automated (page check, final check, balance) | Text outside, overlap, too small or wrong font, too short reading time, idle stretches, content that sits in a corner of a sparse frame for much of the runtime, wrong length, loudness, seams | Whether the picture looks good |
 | Looking at images (sheets, strips, crops) | Composition, leftovers, occlusions, contrast, style breaks, shape of a motion | Sense of pace, stutter, sound |
 | The running film (only a human) | Stutter, jolts of motion, rhythm, voice, mix, overall effect | |
 

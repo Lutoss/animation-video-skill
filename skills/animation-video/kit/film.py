@@ -11,12 +11,14 @@
   python -X utf8 tools\\film.py all              sound, then render
   python -X utf8 tools\\film.py strip <t> [duration]   every frame around t (default 0.5 s) as a strip
   python -X utf8 tools\\film.py crop <t> <x> <y> [width height]   crop at full resolution
+  python -X utf8 tools\\film.py balance <mp4> [--every <seconds>] [--json <file>.json]   free: occupied area and centre of gravity of any finished MP4
 
 Project folder: --project <folder>; otherwise the folder above tools\\ (if script.json lies there), otherwise the current directory.
 Outputs: out\\film.mp4, film_web.mp4, poster.jpg, build.json; out\\review\\ (sheets, strips, report.md); out\\_build\\ (intermediate files).
 Exit: 0 good, 1 check red or aborted with a reason.
 """
 import argparse
+import itertools
 import json
 import math
 import operator
@@ -25,8 +27,10 @@ import random
 import re
 import secrets
 import shutil
+import statistics
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -41,7 +45,7 @@ LOOK_REASONS = {"single": "only this one carries the idea", "lukas": "Lukas chos
                 "agent": "agent's decision after the second draw, reasoning in look.md"}
 TRANSITIONS = {"cut", "fade", "push", "wipe", "iris", "zoom"}
 DIRECTIONS = {"left", "right", "up", "down"}
-CHECK_NAMES = {"margin", "overlap", "font_size", "fallback_font", "reading_time", "empty_first_frame", "empty", "still", "words", "leftover", "font_file", "measurable", "canvas_only"}
+CHECK_NAMES = {"margin", "overlap", "font_size", "fallback_font", "reading_time", "empty_first_frame", "empty", "still", "words", "leftover", "font_file", "measurable", "canvas_only", "balance"}
 CHECK_THRESHOLDS = {"margin", "min_font", "reading_base", "reading_per_word", "visible_from", "empty_max", "still_max", "max_words", "grid", "overlap", "off"}
 # allowed ranges of the thresholds (grid: the lower bound is one frame, set from fps)
 CHECK_RANGE = {"margin": (0, 0.3, "share of the short frame side"), "min_font": (0.005, 0.2, "share of the short frame side"),
@@ -163,7 +167,7 @@ def check_script(p, d):
     for k, reason in (ch.get("off") or {}).items():
         if k not in CHECK_NAMES:
             f.append(f"checks.off.{k} does not exist ({', '.join(sorted(CHECK_NAMES))})")
-        elif not str(reason).strip():
+        elif not isinstance(reason, str) or not reason.strip():   # true or null is no reason (Codex review 16)
             f.append(f"checks.off.{k}: reason missing")
     if not d.get("series") and not (p / "scenes.js").exists():
         f.append("scenes.js missing (or \"series\": true in the header for the series scene kinds)")
@@ -353,10 +357,21 @@ def sheets(p, data, rep, fps):
     spec.append({"file": str(rv / "phone_360px_keyframes.png"), "title": "Keyframes at phone width (360 px)",
                  "columns": 4, "scale": 360 / W,
                  "tiles": [{"t": fr(s["settled"], fps), "label": lab(s["id"], fr(s["settled"], fps), "settled")} for s in I["scenes"]]})
+    # stills for the balance measurement, rendered by the same page on the grid of balance_frames; the scene named is the
+    # one the change strips name at that time (from the boundary of its entrance on)
+    numbers, step = balance_frames(round(I["total"] * fps), fps)
+    bd = p / "out" / "_build" / "balance"
+    samples = []
+    for n in numbers:
+        scene = next((s["id"] for k, s in reversed(list(enumerate(I["scenes"]))) if not k or n / fps >= s["enter"]["boundary"] - 1e-9), I["scenes"][0]["id"])
+        samples.append({"t": n / fps, "scene": scene, "file": str(bd / f"b_{n:06d}.png"), "scale": VW / W, "every": step / fps})
     sf = p / "out" / "_build" / "sheets.json"
-    sf.write_text(json.dumps({"sheets": spec}, ensure_ascii=False), encoding="utf-8")
+    # The renderer writes this file only when every still of this run was written without a page error; the token ties
+    # it to this run, so that stills left over from an earlier run are never measured as the current film.
+    kf = {"frames": samples, "done": str(bd / "_done.json"), "token": secrets.token_hex(8)}
+    sf.write_text(json.dumps({"sheets": spec, "frames": samples, "frames_done": {"file": kf["done"], "token": kf["token"]}}, ensure_ascii=False), encoding="utf-8")
     node_run(data, p, "sheets", sf, what="Sheets")
-    return [Path(b["file"]).name for b in spec]
+    return [Path(b["file"]).name for b in spec], kf
 
 
 # ---------------------------------------------------------------- FFmpeg helpers
@@ -407,6 +422,249 @@ def diff(a, b, w=VW, h=VH, blk=VBLOCK):
                 s += sum(map(abs, map(operator.sub, a[o:o + blk * 3], b[o:o + blk * 3])))
             best = max(best, s / (blk * blk * 3))
     return best
+
+
+# ---------------------------------------------------------------- balance: occupied area and centre of gravity
+# Why: in two of our own films the content sat at one side of the frame in many stills and the rest stayed empty; margins and
+# overlap were green, because nothing measured where the content stands (2026-12-06 and again 2026-12-21). Calibrated on four
+# films at one frame per second (2026-12-21), values in README.md under Checks: the film that prompted the check is far above
+# the threshold, a sparse but centred paper-look film below it, two illustrated films at 0 %. Occupied area alone does not
+# separate them: a sparse frame is fine while its content is centred. A heuristic on pixels, not a judgement of the picture.
+BALANCE_PIXEL, BALANCE_PIXEL_SHARE, BALANCE_GROUND = 24, 0.02, 24   # a block is occupied if 2 % of its pixels lie more than 24
+                                                                    # steps off the block median, or its median more than 24 off the ground
+BALANCE_SPARSE, BALANCE_OFFSET = 0.5, 0.15       # frame counts: less than half occupied and centre of gravity 15 % of the frame off the middle
+BALANCE_FILM, BALANCE_MIN_FRAMES = 0.25, 4       # finding from this share of the measured frames; under 4 frames no finding,
+                                                 # because a single frame would already be a quarter
+BALANCE_EVERY, BALANCE_SHORT = 1.0, 8            # seconds between two measured frames; a film under 8 s is measured at an
+                                                 # eighth of its length, so that a short clip is not judged on two or three frames
+
+
+def balance_frames(N, fps, every=None):
+    """Frame numbers of the measurement and their distance in frames: frame 0, then every step-th frame, a whole number of
+    frames next to `every` seconds. One grid for a project and for a finished MP4, so that both measure the same frames
+    (the first version sampled the MP4 half a second later than the project, Codex review 16)."""
+    N = max(1, N)
+    if every is None:
+        every = min(BALANCE_EVERY, N / fps / BALANCE_SHORT)
+    step = max(1, round(min(every * fps, N)))    # never more than the film is long, however large every is
+    return list(range(0, N, step)), step
+
+
+def frame_use(f, w=VW, h=VH, blk=VBLOCK):
+    """Occupied share and centre of gravity of one frame (RGB bytes w×h×3) on a grid of blocks (16 × 9), unrounded. The
+    ground is the median colour of the block medians: paper grain and soft gradients stay ground, a flat card counts as occupied."""
+    gx, gy = w // blk, h // blk
+    med, busy = [], []
+    for j in range(gy):
+        for i in range(gx):
+            ch = ([], [], [])
+            for y in range(j * blk, (j + 1) * blk):
+                o = (y * w + i * blk) * 3
+                row = f[o:o + blk * 3]
+                for c in range(3):
+                    ch[c].extend(row[c::3])
+            m = [statistics.median_low(c) for c in ch]
+            far = sum(1 for r, g, b in zip(*ch) if max(abs(r - m[0]), abs(g - m[1]), abs(b - m[2])) > BALANCE_PIXEL)
+            med.append(m)
+            busy.append(far >= BALANCE_PIXEL_SHARE * blk * blk)
+    off = lambda m, g: max(abs(m[c] - g[c]) for c in range(3)) > BALANCE_GROUND
+    ground = [statistics.median_low(m[c] for m in med) for c in range(3)]
+    # A flat shape that covers more than half of the frame would be taken for the ground, and the ground beside it for the
+    # content. The ground is taken to be what reaches the frame edge: if most blocks of the outer ring are off the median
+    # colour, the ring sets the ground. A guess, not a rule: a shape that also fills most of the ring is still taken for
+    # the ground (README.md, What balance does not see).
+    ring = [med[j * gx + i] for j in range(gy) for i in range(gx) if i in (0, gx - 1) or j in (0, gy - 1)]
+    if sum(off(m, ground) for m in ring) > len(ring) / 2:
+        ground = [statistics.median_low(m[c] for m in ring) for c in range(3)]
+    occ = [b or off(m, ground) for b, m in zip(busy, med)]
+    n = sum(occ)
+    if not n:                                    # nothing there: the check "empty" judges that, not this one
+        return {"occupied": 0.0, "cx": 0.5, "cy": 0.5, "offset": 0.0}
+    cx = (sum(i % gx for i, o in enumerate(occ) if o) / n + 0.5) / gx
+    cy = (sum(i // gx for i, o in enumerate(occ) if o) / n + 0.5) / gy
+    return {"occupied": n / (gx * gy), "cx": cx, "cy": cy, "offset": max(abs(cx - 0.5), abs(cy - 0.5))}
+
+
+def balance_of(frames, labels, unit):
+    """frames: RGB bytes per frame (any iterable, read one at a time); labels: one dict per frame (t, scene). The finding
+    is about the film, not the single frame: one sparse, off-centre frame can be intended, a quarter of all frames is a
+    habit. "finding" is what was measured, "warning" whether it is reported as a warning (balance() switches it off for a
+    reason, a series or the sample film)."""
+    rows = []
+    for f, lab in zip(frames, labels):
+        u = frame_use(f)
+        lop = u["occupied"] < BALANCE_SPARSE and u["offset"] >= BALANCE_OFFSET - 1e-9   # judged on the exact values, rounded only for display
+        rows.append({**lab, **{k: round(v, 3) for k, v in u.items()}, "lopsided": lop})
+    n, k = len(rows), sum(r["lopsided"] for r in rows)
+    finding = n >= BALANCE_MIN_FRAMES and k / n >= BALANCE_FILM
+    return {"unit": unit, "count": n, "lopsided": k, "share": round(k / n, 3) if n else 0.0,
+            "median_occupied": statistics.median_low(r["occupied"] for r in rows) if n else 0.0,
+            "finding": finding, "warning": finding,
+            "thresholds": {"sparse_below": BALANCE_SPARSE, "offset_from": BALANCE_OFFSET, "film_share_from": BALANCE_FILM,
+                           "min_frames": BALANCE_MIN_FRAMES, "grid": [VW // VBLOCK, VH // VBLOCK]},
+            "frames": rows}
+
+
+def balance(p, d, kf, sample_film=False):
+    """Balance of the film on stills spread evenly over the running time (rendered by the sheets step), the same sampling the
+    thresholds were calibrated on; keyframes would count build-up states and scene edges more than the time they are on
+    screen. Writes out\\_build\\balance.json. A warning never changes the exit; checks.off.balance with a reason marks it
+    as intended. A series gets the measurement without the warning: its layout is fixed and approved with the first episode.
+    Neither does the template's sample film (sample_film: the note template_look applies): it is not a film to deliver, and
+    its own scenes build up from the left edge. The measurement is an addition: if it fails, the run goes on and the
+    report says that nothing was measured (Codex review 16: a missing still aborted the build)."""
+    samples = (kf or {}).get("frames")
+    if not samples:
+        return None
+    out = p / "out" / "_build" / "balance.json"
+    try:
+        try:
+            mark = json.loads(Path(kf["done"]).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            mark = {}
+        if mark.get("token") != kf["token"] or mark.get("count") != len(samples):
+            raise Abort("the renderer did not report the stills of this run as complete")
+        files = [k["file"] for k in samples]
+        gone = [f for f in files if not Path(f).is_file()]
+        if gone:
+            raise Abort(f"{len(gone)} of {len(files)} stills missing in {Path(files[0]).parent}")
+
+        def frames(portion=60):                  # in portions: the stills of a long film do not have to fit into memory at once
+            for i in range(0, len(files), portion):
+                part = gray_frames(files[i:i + portion])
+                if len(part) != len(files[i:i + portion]):
+                    raise Abort(f"read {len(part)} of {len(files[i:i + portion])} stills from {Path(files[0]).parent}")
+                yield from part
+        b = balance_of(frames(), [{"t": round(k["t"], 3), "scene": k["scene"]} for k in samples],
+                       f"frames (one every {samples[0]['every']:.3g} s)")
+        off = ((d.get("checks") or {}).get("off") or {}).get("balance")
+        if isinstance(off, str) and off.strip():
+            b["disabled"], b["warning"] = off.strip(), False
+        if d.get("series") and b["finding"]:
+            b["warning"], b["series"] = False, True
+        elif sample_film and b["finding"]:
+            b["warning"], b["sample_film"] = False, True
+        out.write_text(json.dumps(b, ensure_ascii=False, indent=1), encoding="utf-8")
+    except Exception as e:
+        b = {"failed": f"{type(e).__name__}: {e}"[:300]}
+        try:                                     # the values of an earlier run must not stand there as the current ones
+            out.write_text(json.dumps(b, ensure_ascii=False, indent=1), encoding="utf-8")
+        except OSError:
+            pass
+    return b
+
+
+def balance_lines(b):
+    """Lines for report and console: one line of measurement, plus the warning with the frames it is about"""
+    if not b:
+        return []
+    if b.get("failed"):
+        return [f"- Balance: not measured ({b['failed']}). The measurement is an addition; the result of this run does not depend on it."]
+    z = [f"- Balance (pixels of {b['count']} {b['unit']}, grid 16 × 9): {b['lopsided']} sparse and off-centre ({b['share']:.0%}), "
+         f"median occupied {b['median_occupied']:.0%}. A frame counts if less than {BALANCE_SPARSE:.0%} of it is occupied and the "
+         f"centre of gravity of its content lies {BALANCE_OFFSET:.0%} of the frame or more from the middle."]
+    if b.get("series"):
+        z[0] += " No warning in a series: its layout is fixed and approved with the first episode."
+    if b.get("sample_film"):
+        z[0] += (" No warning while style.css carries the template's placeholder look: the sample film is not judged. Its scenes "
+                 "build up from the left edge; do not copy that into your film.")
+    if b["warning"] or (b["finding"] and b.get("disabled") and not (b.get("series") or b.get("sample_film"))):
+        bad = [r for r in b["frames"] if r["lopsided"]]
+        where = ", ".join(f"{r['t']:.2f} s" + (f" {r['scene']}" if r.get("scene") else "") + f" ({r['occupied']:.0%} occupied, centre {r['cx']:.2f}/{r['cy']:.2f})"
+                          for r in bad[:12]) + (f" and {len(bad) - 12} more" if len(bad) > 12 else "")
+        z.append(f"  - {'disabled' if b.get('disabled') else 'warning'}: balance, {b['share']:.0%} of the {b['unit']} (threshold {BALANCE_FILM:.0%}): "
+                 f"the content sits at one side or in a corner and most of the frame stays empty: {where}. Fill the frame, centre "
+                 "the content or give the empty side a job; if it is intended, say why in look.md and set checks.off.balance with the reason"
+                 + (f"; reason: {b['disabled']}" if b.get("disabled") else "") + ".")
+    return z
+
+
+def say_balance(b):
+    for z in balance_lines(b):
+        say(("  " + z.strip().lstrip("- ").replace("warning: balance", "WARNING balance", 1)) if z.startswith("  ") else z.lstrip("- "))
+
+
+def cmd_balance(a):
+    """Balance of any finished MP4 (also films built without this kit): frame 0, then one frame every --every seconds
+    (default like the build: 1 s, in a film under 8 s an eighth of its length), counted in frames of the file"""
+    mp4 = Path(a.mp4)
+    if not mp4.is_file():
+        raise Abort(f"{mp4} missing")
+    if a.every is not None and not (math.isfinite(a.every) and a.every > 0):
+        raise Abort("--every must be a number of seconds above 0 (the time between two measured frames)")
+    out = Path(a.json) if a.json else None
+    if out is not None:
+        # before measuring: --json pointed at the film would replace it with the values (Codex review 16)
+        if out.suffix.lower() != ".json":
+            raise Abort(f"--json {out}: the file name must end in .json; nothing measured, nothing written")
+        if out.resolve() == mp4.resolve() or (out.exists() and os.path.samefile(out, mp4)):
+            raise Abort(f"--json {out} is the film itself; nothing measured, nothing written")
+    pr = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate,r_frame_rate,nb_frames:format=duration",
+                         "-of", "json", str(mp4)], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    try:
+        info = json.loads(pr.stdout)
+        st = info["streams"][0]
+        num, den = map(int, st["avg_frame_rate"].split("/"))
+        fps = num / den
+        rn, rd = map(int, st["r_frame_rate"].split("/"))
+        base = rn / rd
+        N = int(st["nb_frames"]) if str(st.get("nb_frames", "")).isdigit() else round(float(info["format"]["duration"]) * fps)
+    except (ValueError, KeyError, IndexError, ZeroDivisionError):
+        raise Abort(f"{mp4}: no video stream with a frame rate and a length found (ffprobe: {pr.stderr.strip()[-300:] or 'no message'})")
+    # Frames are counted, not timed: with a variable frame rate every step-th frame is not every n-th second, and the
+    # times shown would be wrong (Codex review 16b: 6 s at 10 fps plus 6 s at 30 fps gave 3 and 9 samples). Two average
+    # rates do not show a single gap, so the time stamps themselves are checked: every distance between two frames
+    # must be the usual one, give or take half of it (review 16c: 30 dropped frames in 60 s changed the verdict).
+    pk = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0", str(mp4)],
+                        capture_output=True, text=True, encoding="utf-8", errors="replace")
+    stamps = []
+    for z in pk.stdout.split():
+        try:
+            stamps.append(float(z.strip(",")))
+        except ValueError:
+            pass
+    stamps.sort()
+    gaps = [y - x for x, y in zip(stamps, stamps[1:])]
+    usual = statistics.median(gaps) if gaps else 0
+    uneven = usual > 0 and any(abs(g - usual) > 0.5 * usual for g in gaps)
+    if usual > 0 and not uneven:
+        fps, N = 1 / usual, len(stamps)
+    if not fps > 0 or uneven or abs(base - fps) > 0.02 * fps:
+        raise Abort(f"{mp4}: variable frame rate (average {fps:.3f} fps, base {base:.3f} fps); nothing measured. "
+                    f"Convert it to a constant rate first, e.g. ffmpeg -i <film> -vf fps={round(base) or 30} -an <copy>.mp4")
+    _, step = balance_frames(N, fps, a.every)
+    size = VW * VH * 3
+
+    def frames():                                # one frame at a time: a long film does not have to fit into memory
+        # -map 0:v:0: the stream ffprobe described above, also when the file marks another one as default
+        ffm = subprocess.Popen(["ffmpeg", "-hide_banner", "-v", "error", "-i", str(mp4), "-map", "0:v:0", "-vf",
+                                f"select='not(mod(n\\,{step}))',scale={VW}:{VH}:flags=area,format=rgb24", "-fps_mode", "passthrough",
+                                "-f", "rawvideo", "-"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        err = []
+        reader = threading.Thread(target=lambda: err.append(ffm.stderr.read()), daemon=True)   # read beside stdout, so that neither pipe fills up
+        reader.start()
+        try:
+            while True:
+                f = ffm.stdout.read(size)
+                if len(f) < size:
+                    break
+                yield f
+        finally:
+            ffm.stdout.close()
+            rc = ffm.wait()
+            reader.join(5)
+        if rc != 0:
+            raise Abort("ffmpeg balance: " + b"".join(err).decode("utf-8", "replace")[-400:])
+    b = balance_of(frames(), ({"t": round(n / fps, 3)} for n in itertools.count(0, step)), f"frames (one every {step / fps:.3g} s)")
+    if not b["count"]:
+        raise Abort(f"{mp4}: no frame read")
+    say("    t   occupied  centre x/y   off-centre")
+    for row in b["frames"]:
+        say(f"{row['t']:7.2f}  {row['occupied']:7.0%}   {row['cx']:.2f}/{row['cy']:.2f}   {row['offset']:.2f}" + ("   sparse and off-centre" if row["lopsided"] else ""))
+    say_balance(b)
+    if out is not None:
+        out.write_text(json.dumps(b, ensure_ascii=False, indent=1), encoding="utf-8")
+    return 0
 
 
 # ---------------------------------------------------------------- final check on the MP4
@@ -598,7 +856,7 @@ def read_voice_profile(p, tl):
         return {**empty, "lines": [f"- Voice profile not evaluable: {type(e).__name__}: {e}"]}
 
 
-def report(p, d, tl, rep, info, res, det, sheet_list, note=None):
+def report(p, d, tl, rep, info, res, det, sheet_list, note=None, bal=None):
     z = [f"# Check report: {d['title']}", "", f"As of {time.strftime('%Y-%m-%d %H:%M')}; timeline {tl['source']} ({tl['total']:.2f} s); "
          f"{d['width']}×{d['height']} at {d['fps']} fps.", ""] + ([note, ""] if note else []) + ["## Measured (by code)", ""]
     how = "every frame" if rep.get("every_frame") else (f"grid {rep['thresholds']['grid']} s plus 3 samples after every scene change; "
@@ -608,6 +866,7 @@ def report(p, d, tl, rep, info, res, det, sheet_list, note=None):
     for m in rep["findings"]:
         z.append(f"  - {m['level']}: {m['check']} at {m['t']} s, {m['scene']}, {m['element']}: {m['value']} (threshold {m['threshold']})"
                  + (f"; reason: {m['reason']}" if m.get("reason") else ""))
+    z += balance_lines(bal)
     z += voice_profile_lines(p, tl)
     if res:
         g = res["measured"]["ffprobe"]
@@ -689,9 +948,11 @@ def cmd_preview(p, a):
     d, tl, data = prepare(p, prefer_sound=False)
     nt = placeholder_note(p, d)
     rep = page_check(p, data)
-    sl = sheets(p, data, rep, d["fps"])
-    report(p, d, tl, rep, None, None, None, sl, note=nt)
+    sl, kf = sheets(p, data, rep, d["fps"])
+    bal = balance(p, d, kf, sample_film=bool(nt))
+    report(p, d, tl, rep, None, None, None, sl, note=nt, bal=bal)
     say("Sheets: " + ", ".join(sl))
+    say_balance(bal)
     if nt:
         say(nt)
     return 1 if rep["errors"] else 0
@@ -705,7 +966,9 @@ def cmd_check(p, a):
         say(nt)
     if a.page_only:
         return 1 if rep["errors"] else 0
-    sl = sheets(p, data, rep, d["fps"])
+    sl, kf = sheets(p, data, rep, d["fps"])
+    bal = balance(p, d, kf, sample_film=bool(nt))
+    say_balance(bal)
     res = det = None
     build_f = p / "out" / "build.json"
     mp4 = p / "out" / "film.mp4"
@@ -720,7 +983,7 @@ def cmd_check(p, a):
             say("  NOTE " + f)
     det = determinism(p, data, rep, d["fps"])
     print_determinism(det)
-    f = report(p, d, tl, rep, None, res, det, sl, note=nt)
+    f = report(p, d, tl, rep, None, res, det, sl, note=nt, bal=bal)
     for z in voice_profile_lines(p, tl):
         say(z.strip().lstrip("- "))
     say(f"Report: {f}")
@@ -753,7 +1016,8 @@ def cmd_render(p, a):
         raise Abort(f"Page check: {rep['errors']} errors (above); fix them or disable them with a reason (checks.off), --anyway only for viewing")
     if rep["errors"]:
         say(f"WARNING --anyway: rendering for viewing, exit stays 1 because of {rep['errors']} check errors")
-    sl = sheets(p, data, rep, fps)
+    sl, kf = sheets(p, data, rep, fps)
+    bal = balance(p, d, kf, sample_film=bool(nt))
     out = p / "out"
     wav = out / "_build" / "sound.wav"
     with_sound = sound_expected(tl)
@@ -787,12 +1051,14 @@ def cmd_render(p, a):
             "render_time_per_video_minute_s": round(dt / max(1e-6, tl["total"] / 60), 1), "parts": len(boundaries) - 1, "boundaries": boundaries,
             "frames": N, "reused": reused,
             "checks": {"errors": rep["errors"], "warnings": rep["warnings"], "disabled": rep["disabled"]},
+            "balance": {k: v for k, v in (bal or {}).items() if k != "frames"} or None,
             "final_check": res, "determinism": {"equal": det["equal"], "differing": det["differing"], "frames": len(det["times"])}}
     (out / "build.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
     (out / "_build" / "final_check.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
-    f = report(p, d, tl, rep, info, res, det, sl, note=nt)
+    f = report(p, d, tl, rep, info, res, det, sl, note=nt, bal=bal)
     for x in res["errors"]:
         say("  ERROR " + x)
+    say_balance(bal)
     print_determinism(det)
     for z in voice_profile_lines(p, tl):
         say(z.strip().lstrip("- "))
@@ -1094,10 +1360,15 @@ def main():
     x.add_argument("--tile", type=int, default=300, help="width of a tile in px (default 300; larger = more readable, fewer columns)")
     x = sp.add_parser("crop"); x.add_argument("t", type=float); x.add_argument("x", type=int); x.add_argument("y", type=int)
     x.add_argument("width", type=int, nargs="?"); x.add_argument("height", type=int, nargs="?")
+    x = sp.add_parser("balance", help="free: occupied area and centre of gravity of any finished MP4")
+    x.add_argument("mp4"); x.add_argument("--every", type=float, default=None, help="seconds between two measured frames (default 1, in a film under 8 s an eighth of its length)")
+    x.add_argument("--json", help="also write the measurement to this file")
     a = ap.parse_args()
     try:
         if a.command == "new":
             return cmd_new(a)
+        if a.command == "balance":
+            return cmd_balance(a)
         p = project_of(a)
         if a.command == "all":
             cmd_sound(p, a)

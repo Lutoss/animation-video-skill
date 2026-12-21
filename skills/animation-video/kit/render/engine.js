@@ -539,12 +539,15 @@
     // shrunk scene in a zoom: background surfaces beyond the frame edge (.surface, inset -10 %) cover the gap instead of the stage showing through
     s.overflow = z.s < 1 ? 'visible' : '';
     sz.el._shown = z.shown;
-    return tr + z.op.toFixed(3) + z.clip + z.blend;
+    // the signature carries what is set, at the precision it is set with (opacity had three decimals here and four in the
+    // style: the first frames of a slow fade were reused; same error as in putCamera, 2026-12-21)
+    return tr + z.origin + s.opacity + z.clip + z.blend + s.overflow;
   }
   function putCamera(sz, t) {
     if (!sz.camera) return '';
     const c = sz.camera;
     const x = c.x ? c.x(t) : 0, y = c.y ? c.y(t) : 0, z = c.zoom ? c.zoom(t) : 1, r = c.rotate ? c.rotate(t) : 0;
+    const sig = [];
     for (const e of sz.layers) {
       const f = e.f, s = (1 + (z - 1) * f).toFixed(5);
       e.el.style.transform = `scale(${s}) rotate(${(r * f).toFixed(4)}deg) translate(${(-x * f).toFixed(2)}px, ${(-y * f).toFixed(2)}px)`;
@@ -555,8 +558,12 @@
         e.scale = s;
         for (const svg of e.el.querySelectorAll('svg')) if (svg.querySelector('text') && !(svg.parentElement && svg.parentElement.closest('svg'))) svg.parentNode.insertBefore(svg, svg.nextSibling);
       }
+      sig.push(e.el.style.transform);
     }
-    return [x, y, z, r].map(v => v.toFixed(3)).join(',');
+    // The signature is the transform that is applied, per layer. Rounded more coarsely than the transform (three decimals
+    // against five for the scale), a slow move stood still in the signature while the picture changed: render.mjs reused
+    // stale frames, and the seam check found them (2026-12-21, test_picture_camera_reuse).
+    return sig.join(';');
   }
   function putEdges(t) {
     for (const k of EDGES) {

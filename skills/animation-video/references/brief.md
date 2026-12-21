@@ -9,6 +9,8 @@ A film starts with one page `brief.md` in the project. If a detail is missing an
 | Field | Content |
 |---|---|
 | The one thought | One sentence the viewer can repeat afterwards |
+| The viewer's problem | What bothers, costs or fails the viewer today, in their own words and without the product in the sentence. A one-off that promotes or explains opens with it (`story.md`, "Building blocks"); for a series it is the problem the series answers, and how a lesson opens is decided with the first episode. "None" only for a pure motion clip, with the reason |
+| Model films | One to three films, our own or others', whose effect this one should reach, and for each what should carry over (opening, imagery, pace, tone). "None named" is an answer; then the builder picks its own and writes them in as an assumption |
 | Audience and venue | Who sees it where (website header, LinkedIn, course platform, presentation), with or without sound |
 | Mode | One-off or series; for a series, the decision in force with its date |
 | Length and format | Seconds, aspect ratio, frame rate; portrait is a separate build |
@@ -16,8 +18,10 @@ A film starts with one page `brief.md` in the project. If a detail is missing an
 | AI notice on screen | No, unless Lukas wants it; then wording and duration |
 | Material | Logos, screenshots, photos, texts that Lukas supplies; what is missing |
 | Facts | Which claims the film makes and where they come from |
-| Budget | Paid calls: amount, for what, approved by whom |
+| Budget | Paid calls: amount, for what, approved by whom; with the share planned for generated images, or "none, all imagery is drawn in code" |
 | Delivery | What exists at the end (see below) and who signs off |
+
+The fields "The viewer's problem" and "Model films" are required since 2026-12-21. Why: a brief that names only the product gets a film about the product. The brief for two films built that day named neither: one film opened with the solution and went through the functions without a single picture, and the earlier films Lukas held against it as more gripping were not known to either builder.
 
 ## Budget and approval
 
@@ -69,11 +73,11 @@ Publishing, uploading and sending is done by Lukas or explicitly approved by him
 
 The model film came out of a single long assignment to a model that then worked alone for hours. What made it work was the form of the assignment, and that can be adopted. Such an assignment contains, in its own words for the film at hand:
 
-1. **Goal and standard**: the one thought, the audience, and the sentence that a designed film is required and animated slides fail.
+1. **Goal and standard**: the one thought, the audience, the viewer's problem, the model films with their paths and what should carry over from each, and the sentence that a designed film is required and animated slides fail.
 2. **The skill as required reading**: load `animation-video`, keep to phases and gates.
 3. **The brief** with all fields above, assumptions marked as assumptions.
 4. **Fixed limits**: project folder, budget with amount, what never happens (publishing, deleting, printing keys, changing other folders).
-5. **Freedom to decide**: the agent decides the design itself and justifies it in the project; it only asks when a gate requires Lukas (look for client films, paid calls above the budget).
+5. **Freedom to decide**: the agent decides the design itself and justifies it in the project; it only asks when a gate requires Lukas (look for client films, paid calls above the budget). Say which effect is wanted (what the viewer feels in the first five seconds and at the end), and leave structure and tone to the agent. Why: a recommendation in the assignment becomes the film. An assignment that prescribed the tone of the voice and the thread of the story got two films in that tone along that thread (2026-12-21).
 6. **Way of working**: render early and look; notes as files in the project, so a long run does not lose the thread; reviewers without prior knowledge before delivery.
 7. **End state**: the delivery list above, in a fixed place.
 

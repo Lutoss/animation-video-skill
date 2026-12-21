@@ -10,6 +10,8 @@ Write down in one sentence what the viewer should think or do after the film. An
 
 Write down three genuinely different paths to the same thought, three to five sentences each (different opening, different visual world, different ending), pick one and record why. Why: a model's first idea is the average of all similar films; only the comparison shows what is interchangeable about it.
 
+In a one-off that promotes or explains, each of the three says in its first sentence what is wrong in the viewer's world before the product appears; they differ in how they show it. A path that walks through the functions in order is a product tour, not a storyline. Why: when all three candidates are product tours, the comparison cannot show that the problem is missing; that happened in one of two films built from the same brief, and it opened with the solution in its first frame (2026-12-21).
+
 While doing this, name the stock solutions this film does not use, for example: a list with three tiles, a light bulb for the idea, gears for the process, a title flying in from below, an ending with a logo on white. After the first render, check which of them ended up in the film anyway.
 
 ## Building blocks of a short film
@@ -25,7 +27,9 @@ Guide values for 30 to 60 seconds (HyperFrames, `story.md`):
 | Resolution | about 20 % | The result; sits at 60 to 80 % of the runtime. |
 | Close | about 8 % | One line that sticks, and the end card held for two to three seconds. |
 
-The ending rhymes with the opening (the same image transformed, the same question answered). One motif carries through the whole film: an object, a line, a character that develops. In our own films, the question note (Video A) and the braided band (Video C) were the places where the film felt like one piece and not like slides.
+Hook, tension and turn are required in a one-off that promotes or explains, the shares stay guide values. The storyboard marks the three with their second, the first fifth of the runtime belongs to hook and problem, and neither the product nor the solution is seen or named before the problem has been shown: the storyboard notes the second of the problem, of the first sight of the product and of its first mention in narration or reading text, and the last two lie after the first. The brief names the problem (`brief.md`, field "The viewer's problem"); if it does not, that is an open question for Lukas and not a reason to start with the product. Why: a viewer who has not seen the problem has no reason to watch the solution. Of two films built from one brief, the one that opened with the solution and then went through the functions was judged boring and sterile, while two earlier promo films that Lukas found more gripping both open with the problem as a picture: papers piling up, a band that tangles between people at their desks (2026-12-21). A pure motion clip without a message has no problem to show; then the brief says so. A series decides once how a lesson opens: the script of its first episode shows it (a series has no storyboard, see below), Lukas approves it with that episode, and later lessons follow it.
+
+The ending rhymes with the opening (the same image transformed, the same question answered). One motif carries through the whole film: an object, a line, a character that develops. In our own films, the question note (Video A) and the braided band (Video C) were the places where the film felt like one piece and not like slides. The motif is a thing from the viewer's world, not a layout element: a card that holds a sentence is a text box that moves (`picture.md`, "Motifs come before the look").
 
 Plan the length with slack: 50 to 55 seconds when 60 is the limit.
 
@@ -45,6 +49,7 @@ A text file or table, one row per shot:
 | Field | Content |
 |---|---|
 | Marker | The spoken word (or the beat) at which the shot begins |
+| Part | Hook, tension (the problem), turn, proof, resolution or close: the job of the shot. The first shot of hook, tension and turn carries its second |
 | Picture | What is visible, described as the set state |
 | Reads | Numbered, with duration |
 | Motion | What moves and why; what stays still |

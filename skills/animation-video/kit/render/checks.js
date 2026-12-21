@@ -21,7 +21,8 @@
     overlap: 0.3,           // share of the smaller line height from which text-on-text counts
     off: {},
   };
-  const NAMES = ['margin', 'overlap', 'font_size', 'fallback_font', 'reading_time', 'empty_first_frame', 'empty', 'still', 'words', 'leftover', 'font_file', 'measurable', 'canvas_only'];
+  // 'balance' is measured by film.py on the pixels of one still per second, not here; the name is known so that checks.off accepts it
+  const NAMES = ['margin', 'overlap', 'font_size', 'fallback_font', 'reading_time', 'empty_first_frame', 'empty', 'still', 'words', 'leftover', 'font_file', 'measurable', 'canvas_only', 'balance'];
   const GENERIC = ['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'ui-sans-serif', 'ui-serif', 'ui-monospace', 'math', 'emoji'];
   const SVG_PAINTS = ['path', 'line', 'polyline', 'polygon', 'circle', 'ellipse', 'rect', 'text', 'image', 'use'];
 

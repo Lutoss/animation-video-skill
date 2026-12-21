@@ -1,5 +1,5 @@
 {
- "note": "Axes of the look draw (film.py look). Every value can be built with HTML, CSS, SVG, canvas and the engine and keeps the fixed rules from references\\picture.md (contrast 4.5 to 1, minimum font size, margins, reading time). As of 2026-12-13.",
+ "note": "Axes of the look draw (film.py look). Every value can be built with HTML, CSS, SVG, canvas and the engine and keeps the fixed rules from references\\picture.md (contrast 4.5 to 1, minimum font size, margins, reading time). The axis shapes is the form language in which the film's motifs are drawn (references\\picture.md, Motifs come before the look); no value replaces them. As of 2026-12-21.",
  "axes": {
   "ground": [
    {"id": "warm_paper", "name": "Warm paper", "description": "An off-white, warm light as the ground; ink a warm dark instead of black."},
@@ -35,7 +35,7 @@
   "shapes": [
    {"id": "flat_geometry", "name": "Flat geometry", "description": "Circle, square, triangle as solid surfaces without outline."},
    {"id": "line_drawing", "name": "Line drawing", "description": "Everything from lines of equal weight that draw themselves; surfaces only as the exception."},
-   {"id": "cards_interface", "name": "Cards and interface", "description": "Rounded cards, chips, terminal and windows as a recreation of an interface."},
+   {"id": "cards_interface", "name": "Cards and interface", "description": "Rounded cards, chips, terminal and windows as a recreation of an interface; the film's motifs appear in it as pictures, the interface is their frame and not the whole film."},
    {"id": "technical_drawing", "name": "Technical drawing", "description": "Dimension lines, axes, grids, dimension arrows, set squares as on a measurement sheet or a blueprint."},
    {"id": "organic", "name": "Organic", "description": "Soft blobs, waves and curves, no right angles."},
    {"id": "collage", "name": "Collage", "description": "Cut-out shapes with visible edges, scraps and offset layers (SVG masks or generated textures)."},

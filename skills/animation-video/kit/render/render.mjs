@@ -4,7 +4,7 @@
 //   node render.mjs <data.js> <project> frames <spec.json>               stills  spec {frames:[{t, file, scale?, clip?}]}
 //   node render.mjs <data.js> <project> video  <out.mp4> <n0> <n1>        video part, frames n0 to n1-1 (H.264, no sound)
 //   node render.mjs <data.js> <project> check  <out.json> [every-frame]   page check (checks.js), JSON; grid or every frame
-//   node render.mjs <data.js> <project> sheets <spec.json>               contact sheets/strips  spec {sheets:[{file, title, columns, tiles:[{t|png, label, scale?, clip?}]}]}
+//   node render.mjs <data.js> <project> sheets <spec.json>               contact sheets/strips  spec {sheets:[{file, title, columns, tiles:[{t|png, label, scale?, clip?}]}], frames?: as in mode frames}
 //   node render.mjs <data.js> <project> hash   <out.json> <t,t,..> [folder]  determinism: two pages, the second in reverse
 //                                                                        order; on a difference, diff image and region in [folder]
 //   node render.mjs - - shot <file.html> <out.png> [width] [height]      screenshot of any local page
@@ -45,6 +45,9 @@ catch (e) {
   throw e;
 }
 let pageErrors = 0;
+// The stills of the balance measurement are an addition at the end of the mode sheets: from the first of them on, page
+// errors no longer decide the exit, they only leave the measurement out (also one that arrives while the browser closes).
+let optional = false, optionalErrors = 0, afterClose = null;
 
 if (mode === 'shot') {
   const [file, out, w, h] = rest;
@@ -64,8 +67,8 @@ const W = FILM.script.width, H = FILM.script.height, FPS = FILM.script.fps;
 async function openFilm() {
   const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') console.error('[page]', m.text()); });
-  page.on('pageerror', e => { pageErrors++; console.error('[page error]', e.message); });
-  page.on('requestfailed', r => { pageErrors++; console.error('[not loaded]', decodeURI(r.url())); });
+  page.on('pageerror', e => { optional ? optionalErrors++ : pageErrors++; console.error('[page error]', e.message); });
+  page.on('requestfailed', r => { optional ? optionalErrors++ : pageErrors++; console.error('[not loaded]', decodeURI(r.url())); });
   let pu = pathToFileURL(path.resolve(project)).href; if (!pu.endsWith('/')) pu += '/';
   const q = new URLSearchParams({ data: pathToFileURL(path.resolve(dataFile)).href, project: pu });
   await page.goto(pathToFileURL(path.join(here, 'index.html')).href + '?' + q.toString());
@@ -151,7 +154,7 @@ if (mode === 'frames') {
   fs.writeFileSync(rest[0], JSON.stringify(r, null, 1), 'utf-8');
 } else if (mode === 'sheets') {
   const spec = JSON.parse(fs.readFileSync(rest[0], 'utf-8'));
-  const { grab } = await openFilm();
+  const { grab, page } = await openFilm();
   for (const sh of spec.sheets) {
     const tiles = [];
     for (const k of sh.tiles) {
@@ -161,6 +164,31 @@ if (mode === 'frames') {
     }
     await compose(tiles, { title: sh.title, columns: sh.columns || 4, file: sh.file });
     console.log('Sheet', sh.file);
+  }
+  // optional stills from the same page (film.py: the frames of the balance measurement)
+  // An addition to the sheets: neither an exception nor a page error in here fails them. film.py measures the stills
+  // only if frames_done was written for this run (its token), so leftovers of an earlier run are never measured. The
+  // file is written after the browser has closed, when no page error can arrive any more.
+  const frames = spec.frames || [];
+  if (frames.length) {
+    await page.evaluate(() => 0);   // one round trip: page errors of the sheets have arrived and still count for the exit
+    optional = true;
+    let stills = 0;
+    try {
+      for (const b of frames) {
+        fs.mkdirSync(path.dirname(b.file), { recursive: true });
+        fs.writeFileSync(b.file, await grab(b.t, { scale: b.scale || 1, clip: b.clip, fresh: true }));
+        stills++;
+      }
+    } catch (e) {
+      console.log('Balance stills incomplete: ' + (e && e.message || e));
+    }
+    afterClose = () => {
+      if (optionalErrors) console.log(`Balance stills: ${optionalErrors} page errors, the balance is not measured`);
+      else if (spec.frames_done && stills === frames.length) {
+        fs.writeFileSync(spec.frames_done.file, JSON.stringify({ token: spec.frames_done.token, count: stills }));
+      }
+    };
   }
 } else if (mode === 'hash') {
   // rest: <out.json> <t,t,..> [image folder]  On a difference: diff image and region (A | B) into the image folder
@@ -221,4 +249,5 @@ if (mode === 'frames') {
   console.error('unknown mode', mode); await browser.close(); process.exit(4);
 }
 await browser.close();
+if (afterClose) { try { afterClose(); } catch (e) { console.log('Balance stills: ' + (e && e.message || e)); } }
 if (pageErrors) { console.error(`${pageErrors} page errors`); process.exit(2); }
