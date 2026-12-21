@@ -9,6 +9,7 @@ Read this before the first paid call. Commands and file formats are in `kit\soun
 3. Generate takes; each is transcribed and checked word by word.
 4. Determine word timings, build the timeline. From here on, the sound is the clock.
 5. Music and sound effects, mix, measurement.
+6. After the last change to text and pauses: transcript of the finished mix (`sound.py <project> transcript`, see "What is measured and what is not").
 
 Before step 3 the picture works with the preview (estimated timings). A new voice or a changed sentence means new timings; picture changes cost no new take.
 
@@ -47,9 +48,20 @@ The most expensive class of errors in the films so far: a name sounded different
 - **The speech synthesis gets the phonetic spelling**, not the written form ("Kwahsir" plus a comparison word for the stress). The spelling on screen stays correct.
 - **Sentence structure has a say.** A name directly before the next noun was slurred; at the end of a sentence before a pause it worked. Rather rebuild the sentence than bend the measurement.
 - **Direction notes rub off.** A note about one word changed another word spelled similarly. Keep notes as narrow as possible and check the neighboring words too.
-- **What occurs several times in the film and matters is measured** (formants, duration, pitch at the word position), calibrated against reference recordings of the right and the wrong variant, and the build aborts if a take deviates. Wrong references are made from real words of the same voice or by splicing, because the model smooths out deliberate misspellings. In the smallest case of our own this was a script of 43 lines. The thresholds apply per voice and word and do not transfer; the method does.
+- **What occurs several times in the film and matters is measured**, calibrated against reference recordings of the right and the wrong variant, and the build aborts if a take deviates. The kit has no command for it; it is a short script in the project (two of our promo films had one each, the smaller about 40 lines), written as in "Measuring a name" below. Without this measurement the name is a listening point in the delivery, with the timestamp of every occurrence.
 - **What cannot be measured** (one-off names, some words) Lukas listens to. These places are listed with timestamps in the delivery. In the series, uncertain proper names appear only on screen and not in the narration.
 - **A transcription proves words, not pronunciation.** It wrote mispronounced words correctly and correctly pronounced words wrong.
+- **A name the transcription spells differently stays a deviation; it is not explained away.** A take passes the word check only if its transcript matches the display text or the `tts` text word for word (numbers and articles aside). If the transcription writes a correctly spoken name another way (an invented company name, say), the attempt fails, and after `sound.attempts` attempts the segment has no take. A `tts` text spelled the way the transcription writes the name lets the take pass, but it also changes what the voice is told to say: then measure the name (below) or listen to it. In the finished mix, `transcript` shows such a name as a deviation; it goes with its time into the delivery note as a listening point. There is no field for accepted spellings: one was built on 2026-12-21 and withdrawn after three review rounds, because, tied into the overrun cut and the take cache, it accepted wrong takes. Why: without any rule, an agent rebuilt sentences, gave the voice a wrong name and struck two names from the narration to get takes through the check (2026-12-21).
+
+### Measuring a name
+
+1. **Reference recordings with the same voice and the same direction**: the right variant and at least one wrong one (the variant the model tends to, or the other common reading). The model smooths out a deliberately misspelled prompt, so wrong references come from real words of the same voice with the wrong sound, or by splicing parts of recordings. Several recordings per variant, so that the spread within a variant is known.
+2. **Cut the word**: the word times `s`/`e` in `timeline.json` are already film time (the segment start is added in). Cut from the mix `out\_build\sound.wav` with them directly; cut from the take `takes\<id>.flac` with `s` and `e` minus the segment's `start`. A few hundredths of a second of margin; the same cut for the references.
+3. **Features**: duration of the word, the first two formants (F1, F2) in the middle of the stressed vowel, and pitch (median and course) over the word. Which feature separates depends on the word: a different vowel shows in the formants, a different stress in duration and pitch.
+4. **Calibrate thresholds per voice and per word** on the references: they must accept every right reference and demonstrably reject the wrong one. If no feature separates right from wrong references, the method does not work for this word; then it is a listening point. Thresholds do not transfer to another voice or another word; the method does.
+5. **The build aborts** when a take lies outside the thresholds: re-record it, never bend the threshold toward the take. The measurement goes into the delivery with its values.
+
+Needs: Python with `praat-parselmouth` (formants and pitch through Praat) and `numpy`; paid are only the reference recordings (one take each). Written from two scripts in our own promo films (2026-12-21); a script that follows this description has not been built from it yet.
 
 ## Word timings
 
@@ -99,12 +111,13 @@ The kit always mixes to −16 LUFS. If a platform demands a different value, tha
 
 ## What is measured and what is not
 
-The kit measures: wording of every take, pace per take, the voice profile (pace, pitch, loudness and spectral centroid per take against the film's median and against the neighbor; pitch and pace are reported), loudness and peak level (in the mix and in the finished MP4), distance of voice to bed, voices in the music.
+The kit measures: wording of every take, pace per take, the voice profile (pace, pitch, loudness and spectral centroid per take against the film's median and against the neighbor; pitch and pace are reported), loudness and peak level (in the mix and in the finished MP4), distance of voice to bed, voices in the music, and on request the wording of the finished mix.
 
-Two measurements the kit does not make; they are a separate step in the project, and without their result the point goes into the delivery note under "checked by no one":
+- **Wording of the finished mix**: `sound.py <project> transcript` (or `film.py transcript`) after the last `assemble`, a paid call of about half a cent within the budget. It compares the transcript with the narration of all spoken segments; extra text, such as words the transcription invents in a music pause, counts as a deviation and is printed with its place. Listen to every deviation: a wrong word is a new take; an invented word in a pause or a name the transcription spells differently is not, it goes with its time into the delivery note as a listening point. The check report says whether the transcript belongs to the current `sound.wav` (by its hash); every later change to text or pauses makes a new mix and the transcript stale. The fact check reads the transcript from `out\_build\mix_transcript.json`. Why: until 2026-12-21 this was a script of its own in every project.
 
-- **Calibrated pronunciation**: a small script in the project following the patterns above (`check_pron.py`, `check_it.py`) that cuts the word position from the timeline and measures it against the reference recordings. Worth it for names that occur several times.
-- **Wording of the finished mix**: transcribe the finished audio track once (a paid call of about half a cent via `orc.py`, within budget) and compare against the narration. The fact check needs the transcript as well. Transcribe only after the last change to text and pauses and note the hash of the transcribed `sound.wav`: every later pause change produces a different mix, and no tool warns about it (2026-12-11).
+One measurement the kit does not make; it is a separate step in the project, and without its result the name goes into the delivery note under "checked by no one" and into Lukas' listening list:
+
+- **Calibrated pronunciation**: a short script in the project as in "Measuring a name" above. Worth it for names that occur several times.
 
 Not measurable and therefore with Lukas: timbre and likability of the voice, stress and intonation, one-off names, whether the music suits the film, whether the mix is pleasant.
 

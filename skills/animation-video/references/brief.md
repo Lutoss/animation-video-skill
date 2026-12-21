@@ -37,7 +37,7 @@ Silent preview, stills, sheets and the render cost nothing. Voice, music and gen
 A promo film claims something. In every one of our own promo videos, the fact check found statements that went further than their source.
 
 - `sources.md` in the project: for each claim the verbatim quote from the source, the location (file and line, or address with retrieval date) and the sentence the film makes of it.
-- Check the rendered text, not the planned one: pull on-screen text from the code, narration from the transcript of the finished mix.
+- Check the rendered text, not the planned one: pull on-screen text from the code, narration from the transcript of the finished mix (`sound.py <project> transcript`).
 - Superlatives, guarantees, numbers and comparisons ("the fastest", "always", "saves 40 %") need a source or are cut. Numbers from client projects only with the client's approval.
 - Universal statements are claims: check "every", "everything", "only", "frame by frame" one by one against the exceptions the source itself names. Why: in the explainer film about the skill, four such sentences survived the building agent's own fact check and were only caught by the cross-check ("Every frame hangs on a word", although the contract names exceptions; 2026-12-11).
 - What the picture displays is also a claim. A display (check mark, green value, counter) changes only once the picture shows the state; numbers on screen are computed from what is visible and the way the source measures; a worked example is labeled as an example and adds up. Why: in the same film "overlap 0 px" showed green while the lines still lay on top of each other, and a call bounced off a limit it would have fit into by the numbers.

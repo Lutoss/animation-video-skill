@@ -60,7 +60,7 @@ After every correction look at the neighbors of the changed spot again: what was
 Whoever built it sees what they meant. Therefore, before the film goes to Lukas:
 
 1. **A reviewer without prior knowledge**: a subagent that gets only the storyboard, the narration and the sheets and strips, not the code and not the list of what has already been fixed. Task: findings in the format above, plus the answer to the question what the film says. If the answer does not match the one thought, that is the most important finding. Do not hand the reviewer suspected defects; a reviewer who was told about a seam "found" a click there.
-2. **Fact check separately**: on-screen text from the code and the transcript of the finished mix against the source list. In every one of the promo videos this check found claims that went further than the source.
+2. **Fact check separately**: on-screen text from the code and the transcript of the finished mix (`sound.py <project> transcript`, text in `out\_build\mix_transcript.json`; the check report says whether it belongs to the current mix) against the source list. In every one of the promo videos this check found claims that went further than the source.
 3. **A different model family**: following `agent-orchestration`, Codex reviews what Claude built, and vice versa. It checks code and contract (pure function of time, markers instead of seconds, budget guard) and reads the sheets itself.
 
 Self-reports of agents are not evidence. Every claim of a reviewer is reproduced on the image or the measurement before rebuilding.
@@ -75,6 +75,6 @@ His answers go into the project with their reasons. Whatever he criticizes about
 
 Every delivery includes a section with three lists:
 
-- **Measured**: with values (length, format, loudness, peak level, wording of the mix against the script, calibrated pronunciation, voice profile: pace and pitch per take against the median and neighbors of the same voice, per voice, sources, page check).
+- **Measured**: with values (length, format, loudness, peak level, wording of the mix against the script (`sound.py <project> transcript`; only if the check report calls it the transcript of the same `sound.wav`), calibrated pronunciation (where the project measures it; otherwise the names are listening points), voice profile: pace and pitch per take against the median and neighbors of the same voice, per voice, sources, page check).
 - **Looked at in images**: which sheets and strips, by whom, with what result.
 - **Checked by no one**: sound, whether each voice sounds consistent in itself (the voice profile measures pitch and pace, not the impression), motion in playback, everything that remained open.

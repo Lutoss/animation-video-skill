@@ -2,12 +2,15 @@
 
   python -X utf8 film.py new <target> [--series] [--no-npm] [--overwrite]   create a project from template\\ (series:
                                                         template\\series\\), copy the tools, npm install
-  python -X utf8 tools\\film.py look [--seed N] [--count 3] [--redraw]   free: look draw from look\\axes.json into look-draw.json
+  python -X utf8 tools\\film.py look [--seed N] [--count 3] [--redraw] [--given ground,music]   free: look draw from
+                                                        look\\axes.json into look-draw.json; --given: axes the brief fixes
   python -X utf8 tools\\film.py look --choose 1,3                     free: draws the choice among the candidates that carry
-  python -X utf8 tools\\film.py preview          free: script, estimated timeline (sound.py preview), page check, sheets
+  python -X utf8 tools\\film.py preview          free: script, timeline (the finished timeline.json if sound.py status reports
+                                                it current, otherwise the estimate of sound.py preview), page check, sheets
   python -X utf8 tools\\film.py check [--page-only]   page check and sheets with the best timeline; final check on an existing MP4 (not with --page-only)
   python -X utf8 tools\\film.py render [--parts N]   checks, parallel rendering, MP4 (+ sound.wav), web version, poster, final check, build.json
   python -X utf8 tools\\film.py sound            sound.py takes (paid, budget in the script) and sound.py assemble
+  python -X utf8 tools\\film.py transcript       sound.py transcript (paid): the finished mix against the narration
   python -X utf8 tools\\film.py all              sound, then render
   python -X utf8 tools\\film.py strip <t> [duration]   every frame around t (default 0.5 s) as a strip
   python -X utf8 tools\\film.py crop <t> <x> <y> [width height]   crop at full resolution
@@ -18,6 +21,7 @@ Outputs: out\\film.mp4, film_web.mp4, poster.jpg, build.json; out\\review\\ (she
 Exit: 0 good, 1 check red or aborted with a reason.
 """
 import argparse
+import hashlib
 import itertools
 import json
 import math
@@ -187,29 +191,46 @@ def sound_call(p, step):
         raise Abort(f"sound.py {step} reports exit {r.returncode} (reason above)")
 
 
-def timeline(p, d, prefer_sound):
-    """Finished timeline.json (source sound or reading_text) only after 'sound.py status' = current; otherwise the preview estimate."""
+def timeline(p, d, prefer_sound, stale_ok=False):
+    """Finished timeline.json (source sound or reading_text) only after 'sound.py status' = current; otherwise the preview
+    estimate. A stale or uncheckable timeline.json aborts, with stale_ok (preview) the estimate applies and one line says why."""
     tl_sound = p / "timeline.json"
     if prefer_sound and tl_sound.exists():
         hint = f"run sound.py assemble again: python -X utf8 \"{SOUND}\" \"{p}\" assemble"
-        if not SOUND.exists():
-            raise Abort(f"{SOUND} missing: cannot check whether timeline.json matches the script")
-        r = subprocess.run([sys.executable, "-X", "utf8", str(SOUND), str(p), "status"], capture_output=True, text=True, encoding="utf-8", errors="replace")
-        if r.returncode != 0:
-            line = (r.stderr.strip().splitlines() or [f"sound.py status exit {r.returncode}"])[-1]
-            raise Abort(f"timeline.json {line if line.startswith('stale') else 'not checkable: ' + line}; {hint}")
-        tl = json.loads(tl_sound.read_text(encoding="utf-8"))
-        if not isinstance(tl.get("silent"), bool):
-            raise Abort(f"stale: timeline.json without field \"silent\"; {hint}")
-        tl.setdefault("source", "sound")
-        return tl
+        try:
+            if not SOUND.exists():
+                raise Abort(f"{SOUND} missing: cannot check whether timeline.json matches the script")
+            r = subprocess.run([sys.executable, "-X", "utf8", str(SOUND), str(p), "status"], capture_output=True, text=True, encoding="utf-8", errors="replace")
+            if r.returncode != 0:
+                line = (r.stderr.strip().splitlines() or [f"sound.py status exit {r.returncode}"])[-1]
+                raise Abort(f"timeline.json {line if line.startswith('stale') else 'not checkable: ' + line}; {hint}")
+            said = (r.stdout.strip().splitlines() or [""])[-1].strip()
+            if said != "current":       # exit 0 is also "no timeline.json" (Codex review 19, 2026-12-21)
+                raise Abort(f"timeline.json not confirmed by sound.py status (it says {said or 'nothing'!r}); {hint}")
+            tl = json.loads(tl_sound.read_text(encoding="utf-8"))
+            if not isinstance(tl.get("silent"), bool):
+                raise Abort(f"stale: timeline.json without field \"silent\"; {hint}")
+            if tl.get("source", "sound") not in ("sound", "reading_text"):
+                # an estimate copied to timeline.json is no finished timeline (Codex review 19b, 2026-12-21)
+                raise Abort(f"timeline.json is no finished timeline (source {tl.get('source')!r}, only sound or reading_text); {hint}")
+        except Abort as e:
+            if not stale_ok:
+                raise
+            say(f"Timeline: estimate, because {e}")
+        else:
+            tl.setdefault("source", "sound")
+            if stale_ok:
+                say(f"Timeline: finished timeline.json ({tl['source']}, current according to sound.py status)")
+            return tl
+    elif stale_ok:
+        say("Timeline: estimate (no timeline.json yet)" if prefer_sound else "Timeline: estimate")
     pre = p / "out" / "_build" / "timeline_preview.json"
-    if SOUND.exists():
-        sound_call(p, "preview")
-    elif pre.exists():
-        say(f"WARNING {SOUND} missing; using existing {pre}")
-    else:
-        raise Abort(f"{SOUND} missing and there is no {pre}")
+    if not SOUND.exists():
+        # without sound.py the script_hash of an existing estimate cannot be checked against the script: an estimate
+        # of another script version is never taken over (Codex review 19, 2026-12-21)
+        raise Abort(f"{SOUND} missing: the estimate needs sound.py preview; an existing {pre.name} cannot be checked "
+                    "against the script (its script_hash) without it. Install the sound part of the kit.")
+    sound_call(p, "preview")
     tl = json.loads(pre.read_text(encoding="utf-8"))
     tl.setdefault("source", "preview")
     return tl
@@ -741,6 +762,9 @@ def final_check(p, data, mp4, rep, d, tl, boundaries, with_sound, sample_film=Fa
     vp = read_voice_profile(p, tl)   # voice warnings also machine-readable (Codex review 14)
     if vp is not None:
         res["voice_profile"] = {"file": "out/_build/voice-profile.json", **{k: vp[k] for k in ("ok", "evaluable", "warnings", "notes")}}
+    mt = mix_transcript(p, tl)       # information only, no effect on errors or the exit
+    if mt is not None:
+        res["transcript"] = {k: v for k, v in mt.items() if k != "lines"}
     N = round(tl["total"] * fps)
     pr = ffprobe(mp4)
     v = next(s for s in pr["streams"] if s["codec_type"] == "video")
@@ -936,6 +960,107 @@ def read_voice_profile(p, tl):
         return {**empty, "lines": [f"- Voice profile not evaluable: {type(e).__name__}: {e}"]}
 
 
+def stt_default():
+    """sound.stt_model when the script sets none: read from SOUND_DEFAULTS in sound.py without running it"""
+    import ast
+    for node in ast.parse(SOUND.read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "SOUND_DEFAULTS" for t in node.targets):
+            return ast.literal_eval(node.value)["stt_model"]
+    raise ValueError("SOUND_DEFAULTS without stt_model in sound.py")
+
+
+def mix_transcript(p, tl):
+    """State of the transcript of the finished mix (sound.py <project> transcript, out\\_build\\mix_transcript.json) for report
+    and final_check.json: checked (same sound.wav, compared against today's script, language and model), stale or not
+    readable (each with 'reason'), or none. None for a film without spoken narration. 'checked' trusts the stored verdict:
+    it checks hashes, model, language and the form of the file, it does not compare the stored text again. Never stops
+    the build."""
+    if tl.get("source") != "sound" or tl.get("silent") is not False:
+        return None
+    try:
+        d = json.loads((p / "script.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        d = {}
+    if d.get("no_voice") is True or not any(MARKER.sub("", s.get("text") or "").strip() for s in d.get("segments") or []):
+        return None              # music only: nothing spoken, nothing to transcribe (Codex review 19, 2026-12-21)
+    b = p / "out" / "_build"
+    cmd = "sound.py <project> transcript"
+    out = {"file": "out/_build/mix_transcript.json", "state": "none", "lines": []}
+    try:
+        f, wav = b / "mix_transcript.json", b / "sound.wav"
+        if not f.exists():
+            out["lines"] = [f"- Transcript of the finished mix: none, wording of the mix not checked ({cmd})."]
+            return out
+        t = json.loads(f.read_text(encoding="utf-8"))
+        problem = mix_transcript_problem(t)
+        if problem:
+            raise ValueError(problem)
+        h = hashlib.sha256()
+        if wav.exists():
+            with open(wav, "rb") as w:
+                for block in iter(lambda: w.read(1 << 20), b""):
+                    h.update(block)
+        why = None
+        if not wav.exists() or t["sha256"] != h.hexdigest():
+            why = "made for another sound.wav"
+        else:
+            now = {"script_hash": tl.get("script_hash"), "language": d.get("language") or "de",
+                   "stt_model": (d.get("sound") or {}).get("stt_model") or stt_default()}
+            changed = [k for k in now if t["compared_with"][k] != now[k]]
+            if changed:
+                why = f"compared before {', '.join(changed)} changed"
+        if why:
+            out.update(state="stale", reason=why)
+            out["lines"] = [f"- Transcript of the finished mix: stale, {why}; run {cmd} again."]
+            return out
+        dev, model = t["deviations"], t["compared_with"]["stt_model"]
+        out.update(state="checked", status=t["status"], deviations=len(dev), model=model, transcribed_at=t["transcribed_at"])
+        lines = [f"- Transcript of the finished mix ({model}, {t['transcribed_at']}, same sound.wav): "
+                 + ("equal to the narration." if t["status"] == "equal" else f"{len(dev)} deviation(s) from the narration.")]
+        for x in dev:
+            what = {"extra text": f"\"{x['heard']}\" (not in the narration)", "missing": f"\"{x['expected']}\" (not in the transcript)"}
+            lines.append(f"  - {x['kind']} " + (f"after \"{x['after']}\"" if x["after"] else "at the start")
+                         + (f" (about {x['t']} s)" if x.get("t") is not None else "")
+                         + ": " + what.get(x["kind"], f"expected \"{x['expected']}\", heard \"{x['heard']}\""))
+        out["lines"] = lines
+    except Exception as e:   # side information: never stop the build
+        out.update(state="not readable", reason=f"{type(e).__name__}: {e}"[:300])
+        out["lines"] = [f"- Transcript of the finished mix: not readable ({out['reason']}); run {cmd} again."]
+    return out
+
+
+MIX_TRANSCRIPT_FIELDS = (("note", str), ("file", str), ("sha256", str), ("transcribed_at", str), ("compared_with", dict),
+                         ("status", str), ("deviations", list), ("transcript", str), ("words", list))
+
+
+def mix_transcript_problem(t):
+    """None if mix_transcript.json has every documented field (kit\\sound\\README.md) with its type and a status that fits
+    its deviations; otherwise the reason. Why: files with fields missing were reported as checked (Codex reviews 19 and
+    19b, 2026-12-21)."""
+    if not isinstance(t, dict):
+        return "not a JSON object"
+    for k, typ in MIX_TRANSCRIPT_FIELDS:
+        if not isinstance(t.get(k), typ):
+            return f"field {k} missing or not {typ.__name__}"
+    for k, typ in (("script_hash", str), ("language", str), ("stt_model", str)):
+        if not isinstance(t["compared_with"].get(k), typ):
+            return f"compared_with.{k} missing or not {typ.__name__}"
+    if not re.fullmatch(r"[0-9a-f]{64}", t["sha256"]):
+        return "sha256 is no sha256"
+    if t["status"] not in ("equal", "deviation"):
+        return f"status {t['status']!r} is neither equal nor deviation"
+    if (t["status"] == "equal") != (not t["deviations"]):
+        return f"status {t['status']} does not fit {len(t['deviations'])} deviation(s)"
+    for x in t["deviations"]:
+        if not (isinstance(x, dict) and x.get("kind") in ("extra text", "missing", "different")
+                and all(isinstance(x.get(k), str) for k in ("expected", "heard", "after"))
+                and (x.get("t") is None or (isinstance(x["t"], (int, float)) and not isinstance(x["t"], bool)))):
+            return f"deviation {x!r} lacks kind, expected, heard, after or a number t"
+    if not all(isinstance(w, dict) for w in t["words"]):
+        return "words holds an entry that is not an object"
+    return None
+
+
 def report(p, d, tl, rep, info, res, det, sheet_list, note=None, bal=None):
     z = [f"# Check report: {d['title']}", "", f"As of {time.strftime('%Y-%m-%d %H:%M')}; timeline {tl['source']} ({tl['total']:.2f} s); "
          f"{d['width']}×{d['height']} at {d['fps']} fps.", ""] + ([note, ""] if note else []) + ["## Measured (by code)", ""]
@@ -948,6 +1073,7 @@ def report(p, d, tl, rep, info, res, det, sheet_list, note=None, bal=None):
                  + (f"; reason: {m['reason']}" if m.get("reason") else ""))
     z += balance_lines(bal)
     z += voice_profile_lines(p, tl)
+    z += (mix_transcript(p, tl) or {}).get("lines", [])
     if res:
         g = res["measured"]["ffprobe"]
         z.append(f"- MP4 (ffprobe): {g['codec']}, {g['width']}×{g['height']}, {g['fps']} fps, {g['pix_fmt']}, {g['frames']} frames, {g['duration_s']} s, "
@@ -996,9 +1122,9 @@ def report(p, d, tl, rep, info, res, det, sheet_list, note=None, bal=None):
 
 
 # ---------------------------------------------------------------- commands
-def prepare(p, prefer_sound):
+def prepare(p, prefer_sound, stale_ok=False):
     d = check_script(p, load_script(p))
-    tl = timeline(p, d, prefer_sound)
+    tl = timeline(p, d, prefer_sound, stale_ok)
     say(f"Timeline: {tl['total']:.2f} s, {len(tl['segments'])} segments ({tl['source']})")
     check_node()
     return d, tl, write_data(p, d, tl)
@@ -1026,7 +1152,9 @@ def placeholder_note(p, d):
 
 
 def cmd_preview(p, a):
-    d, tl, data = prepare(p, prefer_sound=False)
+    # the finished timeline when sound.py status reports it current, otherwise the estimate: after the sound the sheets
+    # showed reading time errors of the estimate that the real times do not have (2026-12-21)
+    d, tl, data = prepare(p, prefer_sound=True, stale_ok=True)
     nt = placeholder_note(p, d)
     rep = page_check(p, data)
     sl, kf = sheets(p, data, rep, d["fps"])
@@ -1068,7 +1196,7 @@ def cmd_check(p, a):
     det = determinism(p, data, rep, d["fps"])
     print_determinism(det)
     f = report(p, d, tl, rep, None, res, det, sl, note=nt, bal=bal)
-    for z in voice_profile_lines(p, tl):
+    for z in voice_profile_lines(p, tl) + (mix_transcript(p, tl) or {}).get("lines", []):
         say(z.strip().lstrip("- "))
     say(f"Report: {f}")
     return 1 if rep["errors"] or (res and res["errors"]) or not det["equal"] else 0
@@ -1146,7 +1274,7 @@ def cmd_render(p, a):
         say("  WARNING " + x)
     say_balance(bal)
     print_determinism(det)
-    for z in voice_profile_lines(p, tl):
+    for z in voice_profile_lines(p, tl) + (mix_transcript(p, tl) or {}).get("lines", []):
         say(z.strip().lstrip("- "))
     say(f"Report: {f}")
     return 1 if rep["errors"] or res["errors"] or not det["equal"] else 0
@@ -1190,6 +1318,13 @@ def cmd_sound(p, a):
     return 0
 
 
+def cmd_transcript(p, a):
+    """sound.py <project> transcript (paid, one transcription): its output and its exit, 1 on a deviation"""
+    if not SOUND.exists():
+        raise Abort(f"{SOUND} missing: the sound part of the kit is not installed")
+    return subprocess.run([sys.executable, "-X", "utf8", str(SOUND), str(p), "transcript"]).returncode
+
+
 def load_look():
     """axes.json and used.json from look\\; check the structure so that a typo in the register does not silently exclude nothing"""
     try:
@@ -1228,14 +1363,39 @@ def load_look():
     return axes, reg
 
 
-def draw_look(axes, reg, seed, count):
-    """count candidates (one id per axis): different from each other in at least LOOK_MIN_DIFFERENT axes, equal to no
-    register entry in more than LOOK_MAX_SAME_REGISTER axes. Same seed and same files: same draw."""
+def look_min_different(drawn):
+    """pairwise distance of the candidates: LOOK_MIN_DIFFERENT axes, with fewer drawn axes at most their number minus one,
+    at least one"""
+    return max(1, min(LOOK_MIN_DIFFERENT, drawn - 1))
+
+
+def given_axes(text, axes):
+    """--given ground,music: axes the brief fixes, in the order of axes.json; unknown names abort"""
+    if (text or "").strip() == "none":
+        return []                       # --redraw without the given axes of the previous draw
+    names = [x.strip() for x in (text or "").split(",") if x.strip()]
+    if not names:
+        raise Abort(f"--given needs axis names with commas, such as ground,music ({', '.join(axes)})")
+    unknown = [n for n in names if n not in axes]
+    if unknown:
+        raise Abort(f"--given: unknown axis {', '.join(unknown)}; the axes in look\\axes.json are {', '.join(axes)}")
+    if set(names) == set(axes):
+        raise Abort(f"--given names all {len(axes)} axes: there is nothing to draw. Then look.md holds the look from the "
+                    "brief, without film.py look and without look-draw.json")
+    return [ax for ax in axes if ax in names]
+
+
+def draw_look(axes, reg, seed, count, given=()):
+    """count candidates (one id per drawn axis): different from each other in at least look_min_different axes, equal to no
+    register entry in more than LOOK_MAX_SAME_REGISTER axes. Axes the brief fixes (given) are not drawn, and distance,
+    register and lock count only the drawn axes. Same seed, same given and same files: same draw."""
     rng = random.Random(seed)
-    same = lambda x, y: sum(x[ax] == y.get(ax) for ax in axes)
+    drawn = [ax for ax in axes if ax not in given]
+    need = look_min_different(len(drawn))
+    same = lambda x, y: sum(x[ax] == y.get(ax) for ax in drawn)
     # the most visible axes repeat no value of the last two built looks
-    locked = {ax: {e.get(ax) for e in reg[-LOOK_LOCKED_LAST:]} for ax in LOOK_LOCKED_AXES if ax in axes}
-    free = {ax: [w for w in values if w["id"] not in locked.get(ax, ())] for ax, values in axes.items()}
+    locked = {ax: {e.get(ax) for e in reg[-LOOK_LOCKED_LAST:]} for ax in LOOK_LOCKED_AXES if ax in drawn}
+    free = {ax: [w for w in values if w["id"] not in locked.get(ax, ())] for ax, values in axes.items() if ax in drawn}
     empty = [ax for ax, w in free.items() if not w]
     if empty:
         raise Abort(f"Axis {', '.join(empty)}: all values are in the last {LOOK_LOCKED_LAST} looks of the register; "
@@ -1245,11 +1405,11 @@ def draw_look(axes, reg, seed, count):
         if len(cand) == count:
             break
         k = {ax: rng.choice(values)["id"] for ax, values in free.items()}
-        if all(same(k, r) <= LOOK_MAX_SAME_REGISTER for r in reg) and all(len(axes) - same(k, x) >= LOOK_MIN_DIFFERENT for x in cand):
+        if all(same(k, r) <= LOOK_MAX_SAME_REGISTER for r in reg) and all(len(drawn) - same(k, x) >= need for x in cand):
             cand.append(k)
     if len(cand) < count:
         raise Abort(f"after {LOOK_ATTEMPTS} attempts only {len(cand)} of {count} candidates that differ pairwise in at least "
-                    f"{LOOK_MIN_DIFFERENT} axes and match no register entry in more than {LOOK_MAX_SAME_REGISTER} "
+                    f"{need} axes and match no register entry in more than {LOOK_MAX_SAME_REGISTER} "
                     "axes; fewer candidates (--count) or more values in look\\axes.json")
     return cand
 
@@ -1276,7 +1436,8 @@ def choose_look(p, a):
             raise Abort("--reason applies only to a single number")
         say("None carries the idea: new draw (once).")
         # the old draw is only marked when it is set aside, i.e. only once the new one is drawn
-        return cmd_look(p, argparse.Namespace(**{**vars(a), "choose": None, "redraw": True}),
+        # the axes the brief fixes stay fixed in the new draw (--redraw takes them from look-draw.json)
+        return cmd_look(p, argparse.Namespace(**{**vars(a), "choose": None, "redraw": True, "given": None}),
                         old_choice={"carry": [], "number": None, "drawn": False, "reason": "none"})
     try:
         carry = sorted({int(x) for x in a.choose.split(",") if x.strip()})
@@ -1299,6 +1460,8 @@ def choose_look(p, a):
         else f"Candidate {number}: {LOOK_REASONS[a.reason]}"))
     for ax, w in k["axes"].items():
         say(f"  {ax}: {w['name']} ({w['id']})")
+    for ax in draw.get("given") or []:
+        say(f"  {ax}: from the brief")
     say(f"Written: {target} (choice). In look.md: per candidate carries/does not carry with a one-sentence reason, then this choice.")
     return 0
 
@@ -1311,29 +1474,56 @@ def earlier_draws(p):
 
 def cmd_look(p, a, old_choice=None):
     if a.choose is not None:
+        if a.given is not None:
+            raise Abort("--given belongs to the draw; --choose takes the given axes from look-draw.json")
         return choose_look(p, a)
     if a.reason:
         raise Abort("--reason belongs to --choose")
     axes, reg = load_look()
+    target = p / "look-draw.json"
+    if a.given is not None:
+        given, source = given_axes(a.given, axes), "--given"
+    elif a.redraw and target.exists():
+        # --redraw keeps the axes the brief fixes, like --choose none; --given replaces them (Codex review 19, 2026-12-21)
+        given = json.loads(target.read_text(encoding="utf-8")).get("given") or []
+        unknown = [ax for ax in given if ax not in axes]
+        if unknown:
+            raise Abort(f"the previous draw gives {', '.join(unknown)}, not in look\\axes.json; state the given axes anew with --given (or --given none)")
+        source = f"the previous draw ({target.name}); --given replaces them, --given none draws all"
+    else:
+        given, source = [], None
+    drawn = [ax for ax in axes if ax not in given]
     if a.count < 1:
         raise Abort("--count must be at least 1")
     if not p.is_dir():
         raise Abort(f"Project folder {p} missing")
-    target = p / "look-draw.json"
     earlier = earlier_draws(p)
     old = p / f"look-draw.old-{(int(earlier[-1].stem.rsplit('-', 1)[1]) if earlier else 0) + 1}.json"
     if target.exists() and not a.redraw:
-        raise Abort(f"{target} already exists; nothing written. Draw again with --redraw (the old one is set aside as {old.name})")
+        keep = given if a.given is not None else (json.loads(target.read_text(encoding="utf-8")).get("given") or [])
+        again = ((f" --seed {a.seed}" if a.seed is not None else "") + (f" --count {a.count}" if a.count != 3 else "")
+                 + (f" --given {','.join(keep) or 'none'}" if a.given is not None else ""))
+        raise Abort(f"{target} already exists; nothing written. Draw again: film.py look --redraw{again} (the old one is set aside "
+                    f"as {old.name}). " + (f"Given from the brief: {', '.join(keep)}" + (" (kept from the previous draw; --given replaces "
+                    "them, --given none draws all)." if a.given is None else ".") if keep else "No axes given from the brief."))
     rnd = len(earlier) + (2 if target.exists() else 1)   # every draw in the project counts, also after --redraw
     seed = a.seed if a.seed is not None else secrets.randbelow(2 ** 32)
-    cand = draw_look(axes, reg, seed, a.count)
+    cand = draw_look(axes, reg, seed, a.count, given)
     by_id = {ax: {w["id"]: w for w in values} for ax, values in axes.items()}
     draw = {"seed": seed, "round": rnd, "candidates": [{"number": i + 1, "axes": {ax: {k: by_id[ax][wid][k] for k in ("id", "name", "description")} for ax, wid in kd.items()}}
                                         for i, kd in enumerate(cand)]}
-    say(f"Look draw, seed {seed}" + ("" if a.seed is not None else " (from the operating system)") + f"; the same draw again: film.py look --seed {seed}")
-    say(f"Register: {len(reg)} built looks; no candidate matches one in more than {LOOK_MAX_SAME_REGISTER} axes, "
-        f"any two candidates differ in at least {LOOK_MIN_DIFFERENT} of {len(axes)}; "
-        f"{', '.join(LOOK_LOCKED_AXES)} without a value of the last {LOOK_LOCKED_LAST} looks." + (f" Round {rnd}; earlier draws stay as look-draw.old-<n>.json." if rnd > 1 else ""))
+    if given:
+        draw["given"] = given
+    again = (f" --count {a.count}" if a.count != 3 else "") + (f" --given {','.join(given)}" if given else "")
+    say(f"Look draw, seed {seed}" + ("" if a.seed is not None else " (from the operating system)") + f"; the same draw again: film.py look --seed {seed}{again}")
+    if given:
+        say(f"From the brief, not drawn: {', '.join(given)} (given by {source}). look.md names the brief's value for each and, "
+            "for the register, the nearest value in look\\axes.json.")
+    locked = [ax for ax in LOOK_LOCKED_AXES if ax in drawn]
+    say(f"Register: {len(reg)} built looks; no candidate matches one in more than {LOOK_MAX_SAME_REGISTER} "
+        f"{'drawn ' if given else ''}axes, any two candidates differ in at least {look_min_different(len(drawn))} of {len(drawn)}"
+        f"{' drawn axes' if given else ''}" + (f"; {', '.join(locked)} without a value of the last {LOOK_LOCKED_LAST} looks" if locked else "") + "."
+        + (f" Round {rnd}; earlier draws stay as look-draw.old-<n>.json." if rnd > 1 else ""))
     width = max(map(len, axes))
     for k in draw["candidates"]:
         say(f"\nCandidate {k['number']}")
@@ -1437,10 +1627,14 @@ def main():
     x.add_argument("--count", type=int, default=3); x.add_argument("--redraw", action="store_true", help="set an existing look-draw.json aside as look-draw.old-<n>.json (never overwritten)")
     x.add_argument("--choose", metavar="1,3", help="candidates that carry the idea; the script draws one of them with the seed")
     x.add_argument("--reason", choices=["single", "lukas", "agent"], help="required with a single number: why this one")
-    sp.add_parser("preview")
+    x.add_argument("--given", metavar="ground,music", help="axes the brief fixes: not drawn, recorded as given in look-draw.json. "
+                   "--redraw and --choose none keep the given axes of the previous draw; --given on --redraw replaces them, "
+                   "--given none draws all axes")
+    sp.add_parser("preview", help="free: finished timeline.json if sound.py status reports it current, otherwise the estimate; page check, sheets")
     x = sp.add_parser("check"); x.add_argument("--page-only", action="store_true")
     x = sp.add_parser("render"); x.add_argument("--parts", type=int, default=0); x.add_argument("--anyway", action="store_true")
     sp.add_parser("sound")
+    sp.add_parser("transcript", help="paid: sound.py transcript, the finished mix against the narration")
     x = sp.add_parser("all"); x.add_argument("--parts", type=int, default=0); x.add_argument("--anyway", action="store_true")
     x = sp.add_parser("strip"); x.add_argument("t", type=float); x.add_argument("duration", type=float, nargs="?", default=0.5)
     x.add_argument("--tile", type=int, default=300, help="width of a tile in px (default 300; larger = more readable, fewer columns)")
@@ -1460,7 +1654,7 @@ def main():
             cmd_sound(p, a)
             return cmd_render(p, a)
         return {"look": cmd_look, "preview": cmd_preview, "check": cmd_check, "render": cmd_render, "sound": cmd_sound,
-                "strip": cmd_strip, "crop": cmd_crop}[a.command](p, a)
+                "transcript": cmd_transcript, "strip": cmd_strip, "crop": cmd_crop}[a.command](p, a)
     except Abort as e:
         print(f"Aborted: {e}", file=sys.stderr, flush=True)
         return 1

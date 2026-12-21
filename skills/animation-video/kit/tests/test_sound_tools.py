@@ -316,6 +316,18 @@ class TestTools(unittest.TestCase):
         self.assertNotIn("Alpha.wav", files)
         self.assertNotIn("measurement.json", files)
 
+    def test_voice_sample_without_a_separable_word_boundary_is_not_cut(self):
+        """"Peter" and the surplus "Paul" come from the same transcript word: no cut (Codex review 19b)"""
+        self.fake.tts_duration = [3.0]
+        self.fake.stt_texts = ["Wir sehen Peter-Paul."]
+        self.fake.stt_words = [{"word": "Wir", "start": 0.05, "end": 0.3}, {"word": "sehen", "start": 0.4, "end": 0.8},
+                               {"word": "Peter-Paul", "start": 1.0, "end": 1.8}]
+        meas = voice_samples.samples(self.p, ["Alpha"], text="Wir sehen Peter.")
+        v = meas["voices"]["Alpha"]
+        self.assertIsNone(v["trimmed_at_s"])
+        self.assertEqual(v["comparison"], "mismatch (overrun without a separable word boundary)")
+        self.assertGreater(v["duration_s"], 2.5)                  # the file is the uncut take
+
 
 if __name__ == "__main__":
     unittest.main()

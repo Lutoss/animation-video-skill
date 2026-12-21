@@ -11,6 +11,7 @@ Reference for commands, fields and file formats. What good narration and sound l
 | `python -X utf8 sound.py <project> assemble` | none | 3.14 (numpy, torch, transformers) | `timeline.json`, `out\film.vtt`, `out\_build\voice.wav`, `out\_build\sound.wav`, `out\_build\sound.json`; with music/SFX also `out\_build\bed.wav`, `out\_build\premix.wav`. With `no_voice` without takes and without `film.vtt`. Film with no sound at all (no spoken text, no `music`, no `sfx`): no `sound.wav`, `"silent": true`; an old `out\_build\sound.wav` moves to `out\_build\_old\` |
 | `python -X utf8 sound.py <project> set-aside <id> [<n>]` | none | 3.12 or 3.14, standard library only | moves `takes\<id>.flac` and `.json` aside as `takes\<id>.attempt-<n>.*` (next free number); with `<n>` it then restores attempt n if its hash matches the script and its stored transcript matches today's text. If a rename fails, everything is undone. Deletes nothing; afterwards the sound build is stale (`status`: "takes changed"), until `assemble` runs |
 | `python -X utf8 sound.py <project> status` | none | 3.12 or 3.14, standard library only | nothing; compares `script_hash` in `timeline.json` with the script and `takes_state` (content of the take files) with the takes (see "`status`") |
+| `python -X utf8 sound.py <project> transcript` | paid (one transcription, about half a cent) | 3.12 or 3.14 (needs only the standard library + ffmpeg) | `out\_build\mix_transcript.json`, `out\_build\mix_transcript.wav` (16 kHz mono copy that is sent), a line in `costs.jsonl`. Transcribes the finished mix `out\_build\sound.wav` and compares it word by word with the narration of all spoken segments in order (see "Transcript of the finished mix"); exit 0 equal, 1 deviation. Also as `film.py transcript` |
 | `python -X utf8 orc.py <project>` | none | any | shows the sum from `costs.jsonl` |
 | `music.py <project> generate <prompt.txt> [--variants 3] [--model M]` | paid | any | `assets\music\<prompt>_v<k>.wav` + `<prompt>_v<k>.json` (sidecar file with hash) |
 | `music.py <project> check <file> ...` | paid (4 transcriptions per file) | any | `assets\music\check.json` |
@@ -63,7 +64,9 @@ Segments: `id`, `text` with markers `{name}` before a word, `tts`, `mood`, `voic
 | Short segment | preview, takes | < `min_words` (12) words | warning |
 | Duplicate marker, duplicate ID, silent segment without `duration` | all | – | abort |
 | Word comparison of take against transcription | takes | word-exact in the comparison form (number word = digit, German only; the sign counts, also with a space (any Unicode whitespace, also a line break): "−5" = "− 5" = "minus fünf" ≠ "5"; a minus between two numbers ("3 − 5") and hyphens in words ("X-5") are not signs; word boundaries between words do not matter, but digits are never strung together: "zwölf" ≠ "eins zwei"; "ein" = "1") | otherwise a new attempt; after `attempts` abort, rejected files stay |
-| Overrun | takes | transcript starts with the script and keeps speaking | cut after the last script word (word end, at most 0.35 s further, 20 ms before the next word), 50 ms fade-out |
+| Overrun | takes | transcript starts with the script and keeps speaking | cut after the last script word (word end, at most 0.35 s further, 20 ms before the next word), 50 ms fade-out; the transcription's words are mapped onto the comparison form as a whole, so "zwei Komma fünf" (2.5) is cut after "fünf". No cut, a rejected attempt instead, if the last word to keep and the first surplus one come from the same transcription word ("Peter-Paul", "5%") or overlap in time, or the word list does not give the transcript's comparison form. |
+| Wording of the finished mix | transcript | word-exact against the narration of all spoken segments (comparison form as for the takes); extra text, for example words the transcription invents in a music pause, is a deviation | exit 1, every deviation with the words before it and the time in the mix (`DEVIATION after "…" (about 12.3 s): …`) |
+| Mix not current | transcript | no `timeline.json`, `status` stale, `source` not `sound` or `silent` not `false`, or `out\_build\sound.wav` missing; nothing spoken (`no_voice`) | abort before any call |
 | Tempo per take | takes, assemble | deviation > `tempo_tolerance` (12 %) from `target_wpm` | warning with measured value |
 | Take missing or stale | assemble | hash ≠ script | abort |
 | Budget | every send attempt | ledger + expected price > `budget_usd`, or `budget_usd` not a finite number > 0 | abort before the request |
@@ -76,6 +79,12 @@ Segments: `id`, `text` with markers `{name}` before a word, `tts`, `mood`, `voic
 | Gap voice/bed | assemble with music | > 1.5 dB from `gap_db` | warning |
 | Music prompt without time structure `[m:ss` | music generate | – | abort before the call |
 | Image prompt without `style` | images generate | – | abort before the call |
+
+## Transcript of the finished mix
+
+`sound.py <project> transcript` (or `film.py transcript`) after the last `assemble`: it needs a `timeline.json` that `status` reports as current, with `source` `sound` and `silent: false`, and `out\_build\sound.wav`, otherwise it aborts with `assemble` as the next step, before any call. The mix goes as a 16 kHz mono copy to `sound.stt_model` in the script's `language`, through the same budget guard as the takes. The target is the narration of all spoken segments in order; a second target uses `tts` where a segment has it (the transcription may write either), but not a mix of both per segment. Every run transcribes anew (about half a cent; there is no cache) and writes `mix_transcript.json` anew.
+
+`film.py` reads the file in the check report and in `final_check.json` → `transcript`: `checked` (same `sound.wav` and compared against today's script, `language` and `sound.stt_model`, with `status` and the number of `deviations`), `stale` with its reason (made for another `sound.wav`, or one of the three changed since: run it again), `not readable` with its reason (no valid JSON, a documented field missing or of the wrong type, or a `status` that does not fit the deviations); the reason stands in `final_check.json` as `reason`, `none` (no transcript: the wording of the mix is not checked). Only for films with spoken narration (a music-only film gets no line); it never changes the exit. Limit: `checked` trusts the stored verdict. It checks the hash of `sound.wav`, the script hash, model, language and the form of the file; it does not compare the stored text again. Only `sound.py <project> transcript` writes the file.
 
 ## Voice profile
 
@@ -150,6 +159,8 @@ Fingerprint (`script_hash`, 16 hex characters, sha256 over JSON with sorted keys
 `{note: "Sound measured (ebur128, RMS), not listened to.", total_s, silent, script_hash, interpolated_words: {total, <id>: n}, voice_profile: {file, skipped, warnings (count)}, loudness (null for a silent film): {I_LUFS, LRA_LU, TP_dBTP}, normalization: {pre_limiter, normalization_type, input_I, input_TP}, tempo_per_take: {<id>: {wpm, target_wpm, deviation, warning}}, mix: null | {gap_set_db, gap_speech_db, gap_pause_db, pause_measured_s, voice_rms_db, music: {file, start_s, gap_db, pause_gap_db, fade_out_s, regions: [{kind, from, to, gain_db}]}, sfx: [{file, start_s, level_below_voice_db, under_speech}]}, costs_usd: {total, billed, estimated, calls}, warnings: []}`.
 Gap = RMS of the voice over the spoken segments minus RMS of the bed over the same places (or over the pauses after recovering, without the fade-out).
 
+**`out\_build\mix_transcript.json`**: `{note, file: "out/_build/sound.wav", sha256 (of sound.wav, 64 hex), transcribed_at, compared_with: {script_hash, language, stt_model} (the only place of these values, defaults resolved: what the verdict was compared against; film.py reports the file stale when one differs today), status: equal | deviation, deviations: [{kind: different | missing | extra text, expected, heard, after (up to four words of the narration before the place, comparison form), word (index in the narration), t (seconds in the mix: start of the first transcription word of the place, mapped as for the overrun cut; null without word times or when the word list does not give the transcript's comparison form)}], transcript, words: [{word, start, end}]}`; film.py requires every field with its type.
+
 **`costs.jsonl`**: per send attempt one line `{t, id, model, kind (tts|stt|chat|music|image), status (reserved|completed|unclear|http_<code>), reserved_usd, gen_id, cost_usd (null = unknown), note, error?}`. Lines of older states without `status` are still read.
 
 **`assets\music\check.json`**: per file `{transcripts: {"<model>|<language>": text}, suspected_voice, confirmed_voice, note}`. `suspected_voice` = some model heard words; `confirmed_voice` = two different models heard words.
@@ -173,11 +184,12 @@ Order: environment variable `OPENROUTER_API_KEY`, file from `OPENROUTER_SECRETS_
 - In the music bed the level in speech pauses was 2 to 4 dB below the voice instead of the set 5 (`pause_gap_db`), without a warning.
 - The English alignment model loaded offline from the cache (only configuration and `model.safetensors` needed) and aligned 121 words without interpolation.
 - `orc.Client._paid` retries by itself after an unclear attempt (up to 3 attempts, each with its own line and limit check). If you want to stop after the first unclear attempt, do not use `sound.attempts` for it; only the budget controls that. Did not occur in the run.
-- There is no command for transcribing the finished mix; in the project it was a 40-line script around `orc.Client.stt`.
+- There was no command for transcribing the finished mix; in the project it was a 40-line script around `orc.Client.stt`. Since 2026-12-21 it is `sound.py <project> transcript`.
 
 ## Not run live (only checked against a fake HTTP server)
 
 - `orc.Client.chat` against the real OpenRouter service.
+- `sound.py transcript` (2026-12-21): only against the fake server; whether Whisper accepts the 16 kHz copy of a long mix in one request and how it places word times in music pauses is open.
 - The overrun cut in `sound.py takes` (no take spoke beyond the text).
 - `images.py generate` (image model, response shape `images[0].image_url`).
 - `voice_samples.py`.

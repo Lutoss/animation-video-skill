@@ -8,6 +8,8 @@
                                                 "no_voice": true: reading text, no takes, source "reading_text"
   python -X utf8 sound.py <project> status      free, standard library only: "current" (exit 0),
                                                 "no timeline.json" (exit 0) or "stale: <reason>" (stderr, exit 1)
+  python -X utf8 sound.py <project> transcript  paid (one transcription, budget_usd): out\\_build\\sound.wav against the
+                                                narration, out\\_build\\mix_transcript.json; exit 1 on a deviation
 
 Exit 0 = fine; otherwise one line with the reason on stderr. Warnings go to stderr and into the JSON concerned.
 File formats and fields: README.md. Standard library only at the top, everything else is loaded when needed.
@@ -160,13 +162,11 @@ def takes_state(project, d):
     return h.hexdigest()[:16]
 
 
-def status(project):
-    """Exit 0 'current' or 'no timeline.json'; exit 1 with 'stale: <reason>' on stderr."""
-    d = load(project)
+def timeline_state(project, d):
+    """("current", None), ("missing", None) or ("stale", reason): the state 'status' reports, without printing."""
     p = os.path.join(project, "timeline.json")
     if not os.path.isfile(p):
-        print("no timeline.json")
-        return 0
+        return "missing", None
     tl = {}
     try:
         tl = read_json(p)
@@ -178,19 +178,27 @@ def status(project):
         reason = "timeline.json has no script_hash"
     missing = [n for n, h in input_files(project, d).items() if h is None]
     if missing:
-        print(f"stale: file from music/sfx missing: {', '.join(missing)}", file=sys.stderr)
-        return 1
+        return "stale", f"file from music/sfx missing: {', '.join(missing)}"
     new = script_hash(project, d)
     if old == new and tl.get("takes_state") and tl["takes_state"] != takes_state(project, d):
         # same prompt, but a different recording (set-aside, attempt restored, takes): the sound build no longer holds
-        print("stale: takes changed since the last assemble; run 'sound.py <project> assemble' again",
-              file=sys.stderr)
-        return 1
+        return "stale", "takes changed since the last assemble; run 'sound.py <project> assemble' again"
     if old == new:
-        print("current")
-        return 0
+        return "current", None
     if old:
         reason = f"script changed (timeline {old}, script {new}); run 'sound.py <project> assemble' again"
+    return "stale", reason
+
+
+def status(project):
+    """Exit 0 'current' or 'no timeline.json'; exit 1 with 'stale: <reason>' on stderr."""
+    state, reason = timeline_state(project, load(project))
+    if state == "missing":
+        print("no timeline.json")
+        return 0
+    if state == "current":
+        print("current")
+        return 0
     print(f"stale: {reason}", file=sys.stderr)
     return 1
 
@@ -344,27 +352,44 @@ def compare(target_texts, heard, lang="de"):
     """Word-by-word comparison -> (status, diff, target_tokens); status: equal | overrun | mismatch.
     Numbers count as equal as word or digit (German only); 'equal' also when only the word boundaries between words
     differ (never by joining digits, see number_words.word_groups)."""
+    r = compare_detail(target_texts, heard, lang)
+    return r["status"], r["diff"], r["target"]
+
+
+def _diff(a, b, lang):
+    """The differences of difflib that number_words.equivalent (word for word) does not cover, with their place:
+    [{kind, expected, heard, target_at, heard_at}]"""
+    import number_words
+    ops = []
+    for t, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if t == "equal":
+            continue
+        if t == "replace" and i2 - i1 == j2 - j1 and all(number_words.equivalent(x, y, lang) for x, y in zip(a[i1:i2], b[j1:j2])):
+            continue
+        ops.append({"kind": t, "expected": " ".join(a[i1:i2]), "heard": " ".join(b[j1:j2]), "target_at": i1, "heard_at": j1})
+    return ops
+
+
+def compare_detail(target_texts, heard, lang="de"):
+    """compare() with details: {status, diff, target, ops: [{kind, expected, heard, target_at, heard_at}]}. target_at and
+    heard_at are word indices in the comparison form of target and transcript; heard_at of an overrun is the number of
+    heard words to keep. 'equal' over all target texts goes first, so a take that matches the tts text exactly is never
+    cut because the display text is a prefix of it (2026-12-21); otherwise as before: per target text overrun if the
+    transcript starts with it, else its differences; the target text with the fewest differences is the mismatch."""
     import number_words
     b = comparison_form(heard, lang)
+    targets = [comparison_form(t, lang) for t in target_texts]
+    for a in targets:
+        if a == b or number_words.word_groups(a) == number_words.word_groups(b) or (a and not _diff(a, b, lang)):
+            return {"status": "equal", "target": a, "diff": [], "ops": []}
     best = None
-    for target in target_texts:
-        a = comparison_form(target, lang)
-        if a == b or number_words.word_groups(a) == number_words.word_groups(b):
-            return "equal", [], a
+    for a in targets:
         if len(b) > len(a) and b[:len(a)] == a:
-            return "overrun", [("insert", "", " ".join(b[len(a):]))], a
-        sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
-        ops = []
-        for t, i1, i2, j1, j2 in sm.get_opcodes():
-            if t == "equal":
-                continue
-            if t == "replace" and i2 - i1 == j2 - j1 and all(number_words.equivalent(x, y, lang) for x, y in zip(a[i1:i2], b[j1:j2])):
-                continue
-            ops.append((t, " ".join(a[i1:i2]), " ".join(b[j1:j2])))
-        if not ops:
-            return "equal", [], a
-        if best is None or len(ops) < len(best[1]):
-            best = ("mismatch", ops, a)
+            ops = [{"kind": "insert", "expected": "", "heard": " ".join(b[len(a):]), "target_at": len(a), "heard_at": len(a)}]
+            return {"status": "overrun", "target": a, "diff": [("insert", "", ops[0]["heard"])], "ops": ops}
+        ops = _diff(a, b, lang)
+        if best is None or len(ops) < len(best["ops"]):
+            best = {"status": "mismatch", "target": a, "diff": [(o["kind"], o["expected"], o["heard"]) for o in ops], "ops": ops}
     return best
 
 
@@ -380,18 +405,51 @@ def dur(path):
                                           path]).decode().strip())
 
 
-def trim_overrun(wav, tr, target, lang):
-    """If the model speaks beyond the script: cut after the last script word (word end of the transcription,
-    then up to the middle before the next word, at most 0.35 s further), 50 ms fade-out."""
-    end, nxt = None, None
+def word_spans(words, lang):
+    """(tokens, spans): comparison form of all transcript words together, and per token (first, last) index of the
+    transcript words it comes from. "zwei Komma fünf" is one token 2.5 from three words. One mapping for the cut of an
+    overrun and for the time of a deviation in the mix. Why: counting the comparison form word by word cut "zwei Komma
+    fünf" after "zwei" (Codex review 19, 2026-12-21)."""
+    ws = [str(w.get("word", "")) if isinstance(w, dict) else "" for w in words or []]
+    full = comparison_form(" ".join(ws), lang)
+    stable = []                     # per word: how many leading tokens of the whole are final after it
+    for i in range(len(ws)):
+        p = comparison_form(" ".join(ws[:i + 1]), lang)
+        k = 0
+        while k < min(len(p), len(full)) and p[k] == full[k]:
+            k += 1
+        stable.append(k)
+    for i in range(len(ws) - 2, -1, -1):
+        stable[i] = min(stable[i], stable[i + 1])
+    spans, i = [], 0
+    for t in range(len(full)):
+        while stable[i] <= t:
+            i += 1
+        first = spans[-1][1] + 1 if spans else 0
+        while first < i and not comparison_form(ws[first], lang):
+            first += 1
+        spans.append((min(first, i), i))
+    return full, spans
+
+
+def trim_overrun(wav, tr, keep, lang):
+    """If the model speaks beyond the script: cut after the transcript word that ends token keep-1 of the comparison form
+    of the transcript (word end, then up to the middle before the next word, at most 0.35 s further), 50 ms fade-out.
+    None (no cut, the attempt is rejected) if the word list does not give the same comparison form as the text, or if the
+    last word to keep and the first surplus one come from the same transcript word ("Peter-Paul", "5%") or overlap in
+    time: there is no boundary to cut at. Why: such a cut fell before the last needed word (Codex review 19b, 2026-12-21)."""
     ws = tr.get("words") or []
-    for i, w in enumerate(ws):
-        n = len(comparison_form(" ".join(x.get("word", "") for x in ws[:i + 1]), lang))
-        if n >= len(target):
-            end = float(w["end"])
-            nxt = float(ws[i + 1]["start"]) if i + 1 < len(ws) else None
-            break
-    if end is None:
+    full, spans = word_spans(ws, lang)
+    if keep < 1 or full != comparison_form(tr.get("text") or "", lang) or keep > len(spans):
+        return None
+    if keep < len(spans) and spans[keep][0] <= spans[keep - 1][1]:
+        return None
+    try:
+        end = float(ws[spans[keep - 1][1]]["end"])
+        nxt = float(ws[spans[keep][0]]["start"]) if keep < len(spans) else None
+    except (KeyError, TypeError, ValueError):
+        return None
+    if nxt is not None and nxt < end:
         return None
     cut = end + 0.12
     if nxt is not None:
@@ -526,12 +584,15 @@ def make_takes(project):
                  "-c:a", "pcm_s16le", wav])
             tr = client.stt(cfg["stt_model"], wav, language=lang, note=f"check {sid} v{k + 1}")
             text = (tr.get("text") or "").strip()
-            state, diff, target = compare([narration(seg), tts_text(seg)], text, lang)
+            r = compare_detail([narration(seg), tts_text(seg)], text, lang)
+            state, diff = r["status"], r["diff"]
             a = {"attempt": k + 1, "transcript": text, "status": state, "diff": diff}
             if state == "overrun":
-                cut = trim_overrun(wav, tr, target, lang)
+                cut = trim_overrun(wav, tr, r["ops"][0]["heard_at"], lang)
                 if cut:
                     a["trimmed_at"], a["status"], state = cut, "equal (overrun trimmed)", "equal"
+                else:
+                    a["status"] = "overrun (no cut at a separable word boundary)"
             print(f"  {sid} attempt {k + 1}: {a['status']} | {text}")
             if state == "equal":
                 move_aside(project, sid)         # an older take is never overwritten
@@ -925,6 +986,107 @@ def _write_result(project, tl, total, warnings, **fields):
     return result
 
 
+# ------------------------------------------------------------------ paid: transcript of the finished mix
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def compared_with(d, shash):
+    """What the verdict in mix_transcript.json depends on besides sound.wav, with the defaults resolved; the only place
+    these values stand in the file. film.py reports the transcript as stale when one of them differs today (interface to
+    film.py mix_transcript, keep both in step). Why: film.py reported 'checked' after the script had changed (Codex
+    reviews 19 and 19b, 2026-12-21)."""
+    return {"script_hash": shash, "language": language(d), "stt_model": sound_cfg(d)["stt_model"]}
+
+
+def _word_time(words, spans, j):
+    """Start of the first transcript word of token j of the comparison form (spans from word_spans); None without word
+    times or if the word list does not give the comparison form of the text (spans None)"""
+    if spans is None or not 0 <= j < len(spans):
+        return None
+    try:
+        return round(float(words[spans[j][0]]["start"]), 2)
+    except (KeyError, TypeError, ValueError, IndexError):
+        return None
+
+
+def transcript(project):
+    """sound.py <project> transcript: transcribes out\\_build\\sound.wav once (paid, budget guard as for the takes) and
+    compares it word by word with the narration of all spoken segments in order. Exit 0 equal, 1 deviation or abort.
+    Writes out\\_build\\mix_transcript.json anew. Every run transcribes anew (about half a cent); there is no cache (Codex
+    review 19b, 2026-12-21: a cache made a file film.py could not read). Why the command: the agent of a promo film wrote
+    this as a script of its own, because the kit had no command for it (2026-12-21)."""
+    d = load(project)
+    spoken = [s for s in d["segments"] if speaks(s)]
+    if no_voice(d) or not spoken:
+        raise Aborted("nothing is spoken in this film (no_voice or no text): there is no narration to transcribe")
+    cfg, lang = sound_cfg(d), language(d)
+    build = os.path.join(project, "out", "_build")
+    mix_file = os.path.join(build, "sound.wav")
+    state, reason = timeline_state(project, d)
+    if state != "current" or not os.path.isfile(mix_file):
+        why = "no timeline.json" if state == "missing" else (f"sound build stale: {reason}" if state == "stale" else "out\\_build\\sound.wav missing")
+        raise Aborted(f"{why}; first 'sound.py <project> assemble' (or film.py sound), then transcribe the mix it builds")
+    try:
+        tl = read_json(os.path.join(project, "timeline.json"))
+    except ValueError:
+        tl = {}
+    if not isinstance(tl, dict) or tl.get("source") != "sound" or tl.get("silent") is not False:
+        # a preview estimate or a silent build has no narration in sound.wav (Codex review 19, 2026-12-21)
+        raise Aborted(f"timeline.json is no finished sound timeline with voice (source {tl.get('source')!r}, silent "
+                      f"{tl.get('silent')!r}); first 'sound.py <project> assemble' with the takes, then transcribe")
+    sha = sha256_file(mix_file)
+    target = os.path.join(build, "mix_transcript.json")
+    import orc
+    client = orc.Client(project, d.get("budget_usd"))
+    client.guard("stt")             # without a budget it fails here, before any file and any call
+    wav = os.path.join(build, "mix_transcript.wav")
+    run(["ffmpeg", "-y", "-v", "error", "-i", mix_file, "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav])
+    tr = client.stt(cfg["stt_model"], wav, language=lang, note="transcript of the finished mix")
+    text = (tr.get("text") or "").strip()
+    words = [{"word": w.get("word"), "start": w.get("start"), "end": w.get("end")} for w in tr.get("words") or []
+             if isinstance(w, dict)]
+    made = time.strftime("%Y-%m-%dT%H:%M:%S")
+    print("Ledger: " + orc.costs_text(client.costs()))
+    targets = [" ".join(narration(s) for s in spoken), " ".join(tts_text(s) for s in spoken)]
+    r = compare_detail(targets, text, lang)
+    full, spans = word_spans(words, lang)
+    spans = spans if full == comparison_form(text, lang) else None
+    deviations = []
+    for o in r["ops"]:
+        before = r["target"][max(0, o["target_at"] - 4):o["target_at"]]
+        deviations.append({"kind": "extra text" if not o["expected"] else ("missing" if not o["heard"] else "different"),
+                           "expected": o["expected"], "heard": o["heard"], "after": " ".join(before),
+                           "word": o["target_at"], "t": _word_time(words, spans, o["heard_at"])})
+    ok = r["status"] == "equal"
+    result = {"note": "Transcript of the finished mix against the narration: wording, not pronunciation.",
+              "file": "out/_build/sound.wav", "sha256": sha, "transcribed_at": made,
+              "compared_with": compared_with(d, script_hash(project, d)), "status": "equal" if ok else "deviation",
+              "deviations": deviations, "transcript": text, "words": words}
+    write_json(target, result)
+    print(f"Transcript ({cfg['stt_model']}, {lang}) of out\\_build\\sound.wav (sha256 {sha[:12]}): {text}")
+    if ok:
+        print(f"Equal to the narration of {len(spoken)} spoken segment(s). Written: {target}")
+        return 0
+    for x in deviations:
+        where = f"after \"{x['after']}\"" if x["after"] else "at the start"
+        when = f" (about {x['t']:.1f} s)" if x["t"] is not None else ""
+        if x["kind"] == "extra text":
+            print(f"  DEVIATION {where}{when}: extra text \"{x['heard']}\" (not in the narration)", file=sys.stderr)
+        elif x["kind"] == "missing":
+            print(f"  DEVIATION {where}{when}: \"{x['expected']}\" missing in the transcript", file=sys.stderr)
+        else:
+            print(f"  DEVIATION {where}{when}: expected \"{x['expected']}\", heard \"{x['heard']}\"", file=sys.stderr)
+    print(f"Transcript deviates from the narration in {len(deviations)} place(s); written: {target}. Listen to these places: "
+          "a wrong word is a new take; a hallucination in a music pause or a name the transcript spells differently is "
+          "not, it goes with its time into the delivery note as a listening point.", file=sys.stderr)
+    return 1
+
+
 # ------------------------------------------------------------------ subtitles
 def _ts(x):
     h, r = divmod(max(0.0, x), 3600)
@@ -968,8 +1130,8 @@ def main(argv):
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     aside = len(argv) in (3, 4) and argv[1] == "set-aside" and (len(argv) == 3 or argv[3].isdigit())
-    if not aside and (len(argv) != 2 or argv[1] not in ("preview", "takes", "assemble", "status")):
-        print("Usage: sound.py <project> preview|takes|assemble|status  or  sound.py <project> set-aside <id> [<n>]", file=sys.stderr)
+    if not aside and (len(argv) != 2 or argv[1] not in ("preview", "takes", "assemble", "status", "transcript")):
+        print("Usage: sound.py <project> preview|takes|assemble|status|transcript  or  sound.py <project> set-aside <id> [<n>]", file=sys.stderr)
         return 2
     project, command = os.path.abspath(argv[0]), argv[1]
     if aside:
@@ -988,6 +1150,8 @@ def main(argv):
         print("ffmpeg not in PATH", file=sys.stderr)
         return 1
     try:
+        if command == "transcript":
+            return transcript(project)
         {"preview": preview, "takes": make_takes, "assemble": assemble}[command](project)
     except SystemExit as e:
         if e.code in (None, 0):

@@ -88,10 +88,13 @@ def samples(project, voices, text=None):
                                  f"{music.set_aside(new, 'broken')}, no entry in measurement.json")
         check_new()                               # before the paid transcription
         tr = c.stt(cfg["stt_model"], new, language=lang, note=f"voice sample {v} check")
-        state, diff, target = sound.compare([text], tr.get("text") or "", lang)
-        cut = sound.trim_overrun(new, tr, target, lang) if state == "overrun" else None
+        r = sound.compare_detail([text], tr.get("text") or "", lang)
+        state, diff = r["status"], r["diff"]
+        cut = sound.trim_overrun(new, tr, r["ops"][0]["heard_at"], lang) if state == "overrun" else None
         if cut is not None:
             check_new()                           # the trimmed, finished file
+        elif state == "overrun":                  # no separable word boundary to cut at (sound.trim_overrun)
+            state = "mismatch (overrun without a separable word boundary)"
         os.replace(new, wav)
         D = sound.dur(wav)
         tempo = sound.check_tempo(v, nw, D, cfg)

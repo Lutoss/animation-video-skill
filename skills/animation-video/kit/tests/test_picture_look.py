@@ -300,6 +300,140 @@ class Lock(unittest.TestCase):
             self.assertFalse((p / "look-draw.json").exists())
 
 
+class Given(unittest.TestCase):
+    """--given: axes the brief fixes are not drawn (2026-12-21: the draw gave no_music to a brief that asked for music)"""
+
+    def test_given_axes_are_not_drawn_and_recorded(self):
+        p = fresh("given")
+        register = json.loads((KIT / "look" / "used.json").read_text(encoding="utf-8"))["looks"]
+        drawn = [ax for ax in AXES if ax not in ("ground", "music")]
+        for seed in range(300, 330):
+            r = look(p, "--seed", str(seed), "--redraw", "--given", "music, ground")
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            dr = draw(p)
+            self.assertEqual(dr["given"], ["ground", "music"])           # order of axes.json
+            cand = [ids(k) for k in dr["candidates"]]
+            for k in cand:
+                self.assertEqual(list(k), drawn)
+                for e in register:                                       # register only over the drawn axes
+                    self.assertLessEqual(sum(k[x] == e[x] for x in drawn), 3, (seed, k, e["film"]))
+            for a, b in combinations(cand, 2):
+                self.assertGreaterEqual(sum(a[x] != b[x] for x in drawn), 5, (seed, a, b))
+        self.assertIn("From the brief, not drawn: ground, music", r.stdout)
+        self.assertIn("differ in at least 5 of 6 drawn axes", r.stdout)
+        self.assertIn("type without a value of the last 2 looks", r.stdout)
+        self.assertIn("--given ground,music", r.stdout)                 # the command for the same draw again
+
+    def test_same_seed_and_given_same_draw(self):
+        p, q = fresh("given same"), fresh("given same two")
+        for x in (p, q):
+            self.assertEqual(look(x, "--seed", "17", "--given", "palette,motion").returncode, 0)
+        self.assertEqual(draw(p), draw(q))
+        r = look(q, "--seed", "17", "--redraw", "--given", "palette")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(draw(q)["given"], ["palette"])
+        self.assertIn("motion", draw(q)["candidates"][0]["axes"])
+
+    def test_without_given_the_draw_stays_as_before(self):
+        """same seed without --given: the candidates of the seeds reported in Codex review 14 (no "given" key)"""
+        p = fresh("given none")
+        (p / "tools" / "look" / "used.json").write_text(json.dumps({"looks": REGISTER_14}, ensure_ascii=False), encoding="utf-8")
+        self.assertEqual(look(p, "--seed", "12").returncode, 0)
+        self.assertNotIn("given", draw(p))
+        k = ids(draw(p)["candidates"][1])
+        self.assertEqual((k["ground"], k["palette"]), ("cool_white", "neon"))
+
+    def test_unknown_axis_and_all_axes_abort(self):
+        p = fresh("given wrong")
+        for given, text in (("ground,colour", "unknown axis colour"), (",".join(AXES), "nothing to draw"), (" , ", "needs axis names")):
+            r = look(p, "--seed", "1", "--given", given)
+            self.assertEqual(r.returncode, 1, (given, r.stdout + r.stderr))
+            self.assertIn(text, r.stderr, given)
+            self.assertFalse((p / "look-draw.json").exists(), given)
+        self.assertIn("look.md holds the look from the brief", look(p, "--given", ",".join(AXES)).stderr)
+
+    def test_few_drawn_axes_lower_the_distance(self):
+        """one drawn axis: the candidates differ in that one; two drawn axes: in at least one"""
+        p = fresh("given few")
+        for keep, need in ((["texture"], 1), (["shapes", "texture"], 1), (["palette", "shapes", "texture"], 2)):
+            given = ",".join(ax for ax in AXES if ax not in keep)
+            r = look(p, "--seed", "8", "--redraw", "--given", given)
+            self.assertEqual(r.returncode, 0, (keep, r.stdout + r.stderr))
+            self.assertIn(f"differ in at least {need} of {len(keep)} drawn axes", r.stdout)
+            cand = [ids(k) for k in draw(p)["candidates"]]
+            self.assertEqual(len(cand), 3)
+            for a, b in combinations(cand, 2):
+                self.assertGreaterEqual(sum(a[x] != b[x] for x in keep), need, (keep, a, b))
+
+    def test_given_axis_is_free_of_the_lock(self):
+        """music with all values in the last two looks aborts the draw; given by the brief, it is not drawn at all"""
+        p = fresh("given lock")
+        axes = json.loads((KIT / "look" / "axes.json").read_text(encoding="utf-8"))["axes"]
+        axes["music"] = axes["music"][:2]
+        (p / "tools" / "look" / "axes.json").write_text(json.dumps({"axes": axes}, ensure_ascii=False), encoding="utf-8")
+        reg = [{"film": f"f{i}", "date": "2026-12-13", **{ax: axes[ax][i]["id"] for ax in AXES}} for i in range(2)]
+        (p / "tools" / "look" / "used.json").write_text(json.dumps({"looks": reg}), encoding="utf-8")
+        self.assertEqual(look(p, "--seed", "1").returncode, 1)
+        r = look(p, "--seed", "1", "--given", "music")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("music", draw(p)["candidates"][0]["axes"])
+
+    def test_redraw_keeps_the_given_axes_and_names_where_from(self):
+        """--redraw without --given keeps the given axes of the previous draw, like --choose none (Codex review 19)"""
+        p = fresh("given redraw")
+        r = look(p, "--seed", "4", "--given", "music,ground")
+        self.assertIn("From the brief, not drawn: ground, music (given by --given)", r.stdout)
+        r = look(p, "--seed", "5", "--redraw")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(draw(p)["given"], ["ground", "music"])
+        self.assertIn("From the brief, not drawn: ground, music (given by the previous draw (look-draw.json); "
+                      "--given replaces them, --given none draws all)", r.stdout)
+        self.assertIn("the same draw again: film.py look --seed 5 --given ground,music", r.stdout)
+        r = look(p, "--seed", "6", "--redraw", "--given", "palette")      # --given replaces them
+        self.assertEqual(draw(p)["given"], ["palette"])
+        r = look(p, "--seed", "7", "--redraw", "--given", "none")         # --given none: all axes drawn
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("given", draw(p))
+        self.assertEqual(list(ids(draw(p)["candidates"][0])), AXES)
+
+    def test_repeat_hint_names_a_different_count(self):
+        p = fresh("given count")
+        r = look(p, "--seed", "8", "--count", "2", "--given", "music")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("the same draw again: film.py look --seed 8 --count 2 --given music", r.stdout)
+        r = look(p, "--seed", "8", "--redraw")
+        self.assertIn("the same draw again: film.py look --seed 8 --given music", r.stdout)
+
+    def test_abort_on_an_existing_draw_names_count_and_given_axes(self):
+        """the command it names repeats --count and the given axes (Codex review 19b)"""
+        p = fresh("given abort")
+        self.assertEqual(look(p, "--seed", "8", "--count", "2", "--given", "music").returncode, 0)
+        r = look(p, "--seed", "9", "--count", "2")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("Draw again: film.py look --redraw --seed 9 --count 2 (the old one is set aside", r.stderr)
+        self.assertIn("Given from the brief: music (kept from the previous draw; --given replaces them, --given none draws all).", r.stderr)
+        r = look(p, "--count", "4", "--given", "palette,music")
+        self.assertIn("Draw again: film.py look --redraw --count 4 --given palette,music (the old one", r.stderr)
+        r = look(p, "--given", "none")
+        self.assertIn("Draw again: film.py look --redraw --given none (the old one", r.stderr)
+        self.assertIn("No axes given from the brief.", r.stderr)
+        r = look(p, "--help")
+        self.assertIn("--given none draws all axes", " ".join(r.stdout.split()))
+
+    def test_choose_keeps_the_given_axes(self):
+        p = fresh("given choose")
+        self.assertEqual(look(p, "--seed", "4", "--given", "music").returncode, 0)
+        r = look(p, "--choose", "1,2", "--given", "music")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("--given belongs to the draw", r.stderr)
+        r = look(p, "--choose", "none", "--seed", "5")              # the new draw keeps the axes of the brief
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((draw(p)["seed"], draw(p)["given"]), (5, ["music"]))
+        r = look(p, "--choose", "2", "--reason", "single")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("music: from the brief", r.stdout)
+
+
 class ColorPairs(unittest.TestCase):
     """Ground and palette are drawn independently; no palette may contradict a ground
     (Codex review 14: seed 12 cool white + "neon on dark", seed 19 deep night + process colours with black text)."""
