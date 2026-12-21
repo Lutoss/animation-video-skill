@@ -12,6 +12,9 @@
    "composition": "large_canvas", "texture": "smooth", "motion": "calm", "music": "jazz_brushes"},
   {"film": "Promo film for a third project, second build", "date": "2026-12-21",
    "ground": "cool_white", "palette": "neon", "type": "condensed_caps", "shapes": "line_drawing",
-   "composition": "central", "texture": "screen_lines", "motion": "springy", "music": "ambient"}
+   "composition": "central", "texture": "screen_lines", "motion": "springy", "music": "ambient"},
+  {"film": "Promo film for a third project, third build", "date": "2026-12-21",
+   "ground": "warm_paper", "palette": "black_white_signal", "type": "serif_carries", "shapes": "pixel_grid",
+   "composition": "side_by_side", "texture": "hard_shadows", "motion": "morph", "music": "pizzicato"}
  ]
 }
