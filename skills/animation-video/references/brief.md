@@ -78,7 +78,7 @@ The model film came out of a single long assignment to a model that then worked 
 3. **The brief** with all fields above, assumptions marked as assumptions.
 4. **Fixed limits**: project folder, budget with amount, what never happens (publishing, deleting, printing keys, changing other folders).
 5. **Freedom to decide**: the agent decides the design itself and justifies it in the project; it only asks when a gate requires Lukas (look for client films, paid calls above the budget). Say which effect is wanted (what the viewer feels in the first five seconds and at the end), and leave structure and tone to the agent. Why: a recommendation in the assignment becomes the film. An assignment that prescribed the tone of the voice and the thread of the story got two films in that tone along that thread (2026-12-21).
-6. **Way of working**: render early and look; notes as files in the project, so a long run does not lose the thread; reviewers without prior knowledge before delivery.
+6. **Way of working**: the agent builds the film itself with the kit, without tooling of its own (`SKILL.md`, principle 8); render early and look; notes as files in the project, so a long run does not lose the thread; reviewers without prior knowledge before delivery.
 7. **End state**: the delivery list above, in a fixed place.
 
 Working in parallel pays off for material and review (generating images, fact check, fresh eyes) and rarely for the picture itself: several agents on scenes of the same film need an approved look, shared building blocks and separate files, otherwise you get five films in one. Paid calls run one after another.
