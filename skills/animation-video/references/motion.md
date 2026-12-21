@@ -11,6 +11,9 @@ The function names are in `kit\README.md`. This file says when which motion is r
 3. **Move fast, hold long.** Pace comes from the change: brisk through the unimportant, standstill on the meaning. Before a resolution, 0.3 to 0.75 seconds of stillness.
 4. **Nothing moves at the same time in the same way.** Parts start offset, overlap and settle. Mirror-identical motion left and right looks mechanical.
 5. **A title that has landed stands still.** Constant wobble is no substitute for motion. Exception: characters and handmade things may breathe or "boil".
+6. **A hold is not a freeze.** Holding a read means: what is read does not move, the camera does not travel, and nothing new competes for the eye. It does not mean that every pixel stands. Beside the reading focus a motif breathes, something reacts to what just arrived, a layer in the background drifts; in a shot without text to read the camera may drift (see "Camera"). The short standstill before a resolution (principle 3) stays a real standstill. The axis `motion` of the look draw says how things move, not how much: in a calm film too, every marker changes something in the picture.
+
+Why principle 6: of two films built from one brief, the one Lukas called boring and sterile stood completely still for 55 % of its running time (32 holds of half a second or more, the longest 4.5 s). The one of which he said it had more animation and was much more gripping stood still for 2 %, and the two earlier promo films he held against the first for 1 % and 0 % (2026-12-21). The still film had drawn `calm` and built it as little motion: cards arrive, then nothing happens until the next card. The other one changed its picture on each of its 29 markers and turned one drawn object into the next. The final check measures the share and warns from a quarter of the running time (`kit\README.md`, "Standing still"); it sees that something moves, not whether it matters.
 
 ## Easing by role
 
@@ -76,7 +79,7 @@ The camera is a transform of the world. It turns slides into a place.
 - Build shots as sections of a larger surface and travel through it instead of switching slides ("sets instead of cards"). Video C (one long stone, the camera wanders) was the most distinctive of our own films.
 - In calm passages the camera drifts slightly: zoom from 1.0 to about 1.05 over the shot, or about 2 % per second. On a title that is being read, it stands still.
 - Depth comes from layers at different speeds: foreground faster, background slower, distance smaller and paler. Text meant to be read gets hardly any parallax (in Video B texts drifted away during the move).
-- Large moves 0.9 to 1.3 seconds with the travel curve; while reading, the picture stands still.
+- Large moves 0.9 to 1.3 seconds with the travel curve; while reading, the text and the camera stand still (principle 6 says what may still live beside it).
 - Fast motion at 30 frames per second looks harsh. Remedy: move shorter and more decisively, motion blur only in the direction of motion and only on the fastest frame, or render at 60 frames per second.
 
 ## Secondary action
@@ -97,6 +100,7 @@ Go through this list after the first complete render and note every hit as a fin
 - One curve and one duration in the whole film.
 - Transitions only as a crossfade or fade through the background.
 - Shots in which nothing happens for seconds after the build-up, or in which everything happens at once.
+- The whole picture frozen between the entrances; the holds add up to a quarter of the running time or more (the final check reports the share).
 - The camera stands still the whole film.
 - Text appears long before or after its spoken word.
 - Large empty areas without intent; everything in the same column.

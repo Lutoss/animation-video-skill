@@ -250,10 +250,43 @@ class BalanceGrid(unittest.TestCase):
         r = py(KIT / "film.py", "balance", f)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("variable frame rate", r.stderr)
-        # a film at a constant rate that is not a whole number is measured
-        f = self.lavfi("ntsc.mp4", "-f", "lavfi", "-i", "color=c=white:s=160x90:r=30000/1001:d=4")
+        # many small steps add up: every 50th distance is 13 ms longer than the others, each one within half a frame of
+        # the usual distance, and the last of 240 frames stands 53 ms late (Codex review 17: the verdict changed). As
+        # Matroska, because there ffprobe reports base and average rate as 30 and only the time stamps show the drift
+        # (as MP4 it reports a base rate of 150, which the comparison of the two rates already refused)
+        f = self.lavfi("drift.mkv", "-f", "lavfi", "-i", "color=c=white:s=160x90:r=30:d=8", "-vf", "settb=1/30000,setpts=N*1000+floor(N/50)*400",
+                       "-fps_mode", "passthrough", "-enc_time_base", "1/30000")
+        r = py(KIT / "film.py", "balance", f)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("variable frame rate", r.stderr)
+        # two stamps that move against each other: frame 179 comes 0.4 of a frame early, frame 180 0.4 late. Both are
+        # within half a frame of the grid, and the frame shown at 6 s is 179, not 180 (Codex review 17, round 2)
+        f = self.lavfi("opposite.mkv", "-f", "lavfi", "-i", "color=c=white:s=160x90:r=30:d=8", "-vf",
+                       "settb=1/30000,setpts=N*1000-400*eq(N\\,179)+400*eq(N\\,180)", "-fps_mode", "passthrough", "-enc_time_base", "1/30000")
+        r = py(KIT / "film.py", "balance", f)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("variable frame rate", r.stderr)
+        # the same with one tick each: a frame is 4 ticks of 1/120 s, frame 179 comes one tick early and frame 180 one
+        # late, 50 ms apart instead of 33 (Codex review 17, round 3); and in Matroska, where a frame is 33 1/3 ticks of a
+        # millisecond and rounding alone already moves every stamp by up to half a tick
+        for name, args in (("tick120.mp4", ["-vf", "settb=1/120,setpts=N*4-eq(N\\,179)+eq(N\\,180)", "-fps_mode", "passthrough",
+                                            "-enc_time_base", "1/120", "-video_track_timescale", "120"]),
+                           ("tick1000.mkv", ["-vf", "settb=1/1000,setpts=round(N*1000/30)-eq(N\\,179)+eq(N\\,180)", "-fps_mode", "passthrough",
+                                             "-enc_time_base", "1/1000"])):
+            f = self.lavfi(name, "-f", "lavfi", "-i", "color=c=white:s=160x90:r=30:d=8", *args)
+            r = py(KIT / "film.py", "balance", f)
+            self.assertEqual(r.returncode, 1, name + r.stdout + r.stderr)
+            self.assertIn("variable frame rate", r.stderr)
+        # a film at a constant rate is measured, also where the container rounds the stamps to milliseconds (Matroska)
+        f = self.lavfi("plain.mkv", "-f", "lavfi", "-i", "color=c=white:s=160x90:r=30:d=8")
         r = py(KIT / "film.py", "balance", f)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        # a film at a constant rate that is not a whole number is measured, also where the container rounds the stamps
+        # to milliseconds (Matroska)
+        for name in ("ntsc.mp4", "ntsc.mkv"):
+            f = self.lavfi(name, "-f", "lavfi", "-i", "color=c=white:s=160x90:r=30000/1001:d=4")
+            r = py(KIT / "film.py", "balance", f)
+            self.assertEqual(r.returncode, 0, name + r.stdout + r.stderr)
 
     def test_first_video_stream_is_the_one_measured(self):
         # stream 0: a black box in the upper left corner; stream 1: plain white and marked as default, the one ffmpeg would

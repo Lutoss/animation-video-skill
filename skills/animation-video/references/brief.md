@@ -9,7 +9,7 @@ A film starts with one page `brief.md` in the project. If a detail is missing an
 | Field | Content |
 |---|---|
 | The one thought | One sentence the viewer can repeat afterwards |
-| The viewer's problem | What bothers, costs or fails the viewer today, in their own words and without the product in the sentence. A one-off that promotes or explains opens with it (`story.md`, "Building blocks"); for a series it is the problem the series answers, and how a lesson opens is decided with the first episode. "None" only for a pure motion clip, with the reason |
+| The viewer's problem | What bothers, costs or fails the viewer today, in their own words and without the product in the sentence. A one-off that promotes or explains opens with it (`story.md`, "Building blocks"); for a how-to film it is where the viewer is stuck, and it comes before the first step, not before the product; for a series it is the problem the series answers, and how a lesson opens is decided with the first episode. "None" only for a pure motion clip, with the reason |
 | Model films | One to three films, our own or others', whose effect this one should reach, and for each what should carry over (opening, imagery, pace, tone). "None named" is an answer; then the builder picks its own and writes them in as an assumption |
 | Audience and venue | Who sees it where (website header, LinkedIn, course platform, presentation), with or without sound |
 | Mode | One-off or series; for a series, the decision in force with its date |

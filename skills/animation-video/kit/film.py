@@ -32,6 +32,7 @@ import subprocess
 import sys
 import threading
 import time
+from fractions import Fraction
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -45,7 +46,7 @@ LOOK_REASONS = {"single": "only this one carries the idea", "lukas": "Lukas chos
                 "agent": "agent's decision after the second draw, reasoning in look.md"}
 TRANSITIONS = {"cut", "fade", "push", "wipe", "iris", "zoom"}
 DIRECTIONS = {"left", "right", "up", "down"}
-CHECK_NAMES = {"margin", "overlap", "font_size", "fallback_font", "reading_time", "empty_first_frame", "empty", "still", "words", "leftover", "font_file", "measurable", "canvas_only", "balance"}
+CHECK_NAMES = {"margin", "overlap", "font_size", "fallback_font", "reading_time", "empty_first_frame", "empty", "still", "words", "leftover", "font_file", "measurable", "canvas_only", "balance", "standing_still"}
 CHECK_THRESHOLDS = {"margin", "min_font", "reading_base", "reading_per_word", "visible_from", "empty_max", "still_max", "max_words", "grid", "overlap", "off"}
 # allowed ranges of the thresholds (grid: the lower bound is one frame, set from fps)
 CHECK_RANGE = {"margin": (0, 0.3, "share of the short frame side"), "min_font": (0.005, 0.2, "share of the short frame side"),
@@ -437,6 +438,12 @@ BALANCE_FILM, BALANCE_MIN_FRAMES = 0.25, 4       # finding from this share of th
                                                  # because a single frame would already be a quarter
 BALANCE_EVERY, BALANCE_SHORT = 1.0, 8            # seconds between two measured frames; a film under 8 s is measured at an
                                                  # eighth of its length, so that a short clip is not judged on two or three frames
+# Standing still: the share of the running time in which the whole picture is frozen, from FFmpeg's freezedetect on the
+# finished MP4 (holds of HOLD_FROM seconds or more). Why: of two films built from one brief, the one judged boring and
+# sterile stood still for 55 % of its running time, the one found much more gripping for 2 %, and the two earlier promo
+# films held against the first for 1 % and 0 % (2026-12-21). In those three a held picture still breathes: a slow camera
+# drift, a small reaction. One film sets the threshold; every value from 2 % to 55 % separates the four the same way.
+HOLD_FROM, HOLD_SHARE = 0.5, 0.25
 
 
 def balance_frames(N, fps, every=None):
@@ -554,6 +561,59 @@ def balance(p, d, kf, sample_film=False):
     return b
 
 
+def standing_still(holds, frames, fps, d, sample_film=False):
+    """Share of the running time in which the picture is frozen. holds = [[first frozen frame, first frame after it], ...]
+    of the finished MP4, frames = its length in frames. Counted in whole frames: times in seconds are rounded twice on the
+    way here, and three holds of 16 frames in 192 added up to 1.599999 s of 6.4 s, a hair under the quarter (Codex review
+    17). A hold counts from HOLD_FROM seconds, that is from ceil(HOLD_FROM * fps) frames: 13 at 25 fps, not 12.
+    `finding`: the share reaches HOLD_SHARE. `warning`: it is also reported as one, that is not switched off with a reason
+    under the check name "standing_still", not a series (a lesson holds a picture while the voice explains it, and no series was
+    among the films the threshold was set on) and not the template's sample film (it stands still for 70 % and would
+    teach every new project to ignore the warning). The holds come from freezedetect: in order of time, not overlapping,
+    each with its end."""
+    need = math.ceil(HOLD_FROM * fps - 1e-9)
+    spans = [e - a for a, e in ((max(0, a), min(frames, e)) for a, e in holds) if e - a >= need]
+    n = sum(spans)
+    b = {"from_s": HOLD_FROM, "from_frames": need, "holds": len(spans), "frames": n, "of_frames": frames,
+         "seconds": round(n / fps, 2), "longest_s": round(max(spans, default=0) / fps, 2),
+         "share": round(n / frames, 3) if frames > 0 else 0.0, "threshold": HOLD_SHARE,
+         "finding": frames > 0 and n >= HOLD_SHARE * frames - 1e-9}   # judged on the frames, not on the rounded share
+    b["warning"] = b["finding"]
+    off = ((d.get("checks") or {}).get("off") or {}).get("standing_still")
+    if isinstance(off, str) and off.strip():
+        b["disabled"], b["warning"] = off.strip(), False
+    if d.get("series") and b["finding"]:
+        b["warning"], b["series"] = False, True
+    elif sample_film and b["finding"]:
+        b["warning"], b["sample_film"] = False, True
+    return b
+
+
+def still_lines(res):
+    """Report lines for the share of standing still; the second one is the warning"""
+    b = ((res or {}).get("measured") or {}).get("standing_still")
+    if not b:
+        return []
+    z = [f"- Standing still (freezedetect, whole picture frozen for {b['from_s']} s or more): {b['share'] * 100:.0f} % of the running "
+         f"time, {b['holds']} holds, {b['seconds']} s, longest {b['longest_s']} s."]
+    if b.get("series"):
+        z[0] += " No warning in a series: a lesson holds a picture while the voice explains it."
+    elif b.get("sample_film"):
+        z[0] += " No warning for the template's sample film: it is a placeholder, not a model for how much moves."
+    elif b["finding"] and b.get("disabled"):
+        z[0] += f" Warning switched off; reason: {b['disabled']}"
+    if b["warning"]:
+        z.append(f"  - WARNING: {still_text(b)}")
+    return z
+
+
+def still_text(b):
+    return (f"Picture stands still for {b['share'] * 100:.0f} % of the running time ({b['holds']} holds of {b['from_s']} s or more, "
+            f"longest {b['longest_s']} s; warning from {b['threshold'] * 100:.0f} %). While a read is held, something small stays in "
+            "motion (references\\motion.md, \"A hold is not a freeze\"); if the standstill is intended: "
+            "\"checks\": {\"off\": {\"standing_still\": \"<reason>\"}}")
+
+
 def balance_lines(b):
     """Lines for report and console: one line of measurement, plus the warning with the frames it is about"""
     if not b:
@@ -599,7 +659,7 @@ def cmd_balance(a):
             raise Abort(f"--json {out}: the file name must end in .json; nothing measured, nothing written")
         if out.resolve() == mp4.resolve() or (out.exists() and os.path.samefile(out, mp4)):
             raise Abort(f"--json {out} is the film itself; nothing measured, nothing written")
-    pr = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate,r_frame_rate,nb_frames:format=duration",
+    pr = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate,r_frame_rate,nb_frames,time_base:format=duration",
                          "-of", "json", str(mp4)], capture_output=True, text=True, encoding="utf-8", errors="replace")
     try:
         info = json.loads(pr.stdout)
@@ -608,27 +668,34 @@ def cmd_balance(a):
         fps = num / den
         rn, rd = map(int, st["r_frame_rate"].split("/"))
         base = rn / rd
+        tn, td = map(int, st["time_base"].split("/"))
         N = int(st["nb_frames"]) if str(st.get("nb_frames", "")).isdigit() else round(float(info["format"]["duration"]) * fps)
     except (ValueError, KeyError, IndexError, ZeroDivisionError):
         raise Abort(f"{mp4}: no video stream with a frame rate and a length found (ffprobe: {pr.stderr.strip()[-300:] or 'no message'})")
     # Frames are counted, not timed: with a variable frame rate every step-th frame is not every n-th second, and the
     # times shown would be wrong (Codex review 16b: 6 s at 10 fps plus 6 s at 30 fps gave 3 and 9 samples). Two average
-    # rates do not show a single gap, so the time stamps themselves are checked: every distance between two frames
-    # must be the usual one, give or take half of it (review 16c: 30 dropped frames in 60 s changed the verdict).
-    pk = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0", str(mp4)],
+    # rates do not show a single gap (review 16c: 30 dropped frames in 60 s changed the verdict), and a test of each
+    # distance alone does not show many small ones that add up (review 17: every 50th distance 13 ms longer moved the
+    # last of 240 frames by 53 ms and the verdict with it). So every time stamp must lie on the grid of the base rate,
+    # counted from the first frame: then frame n is the frame shown at n / rate. The only room is what the file's own
+    # time base rounds away (a millisecond in Matroska): the stamps are read as whole ticks, and their deviations from
+    # the grid must span less than one tick, so where a frame is a whole number of ticks no stamp deviates at all. Half
+    # a frame of room, and then a whole tick each way, still passed one frame early and the next one late, and the
+    # frame measured was not the one shown at that second (review 17b and 17c).
+    pk = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts", "-of", "csv=p=0", str(mp4)],
                         capture_output=True, text=True, encoding="utf-8", errors="replace")
     stamps = []
     for z in pk.stdout.split():
         try:
-            stamps.append(float(z.strip(",")))
+            stamps.append(int(z.strip(",")))
         except ValueError:
             pass
     stamps.sort()
-    gaps = [y - x for x, y in zip(stamps, stamps[1:])]
-    usual = statistics.median(gaps) if gaps else 0
-    uneven = usual > 0 and any(abs(g - usual) > 0.5 * usual for g in gaps)
-    if usual > 0 and not uneven:
-        fps, N = 1 / usual, len(stamps)
+    frame = Fraction(rd * td, rn * tn) if rn > 0 and tn > 0 else 0          # one frame in ticks, exact
+    off = [s - stamps[0] - i * frame for i, s in enumerate(stamps)]
+    uneven = frame > 0 and bool(off) and max(off) - min(off) >= 1
+    if frame > 0 and stamps and not uneven:
+        fps, N = base, len(stamps)
     if not fps > 0 or uneven or abs(base - fps) > 0.02 * fps:
         raise Abort(f"{mp4}: variable frame rate (average {fps:.3f} fps, base {base:.3f} fps); nothing measured. "
                     f"Convert it to a constant rate first, e.g. ffmpeg -i <film> -vf fps={round(base) or 30} -an <copy>.mp4")
@@ -668,9 +735,9 @@ def cmd_balance(a):
 
 
 # ---------------------------------------------------------------- final check on the MP4
-def final_check(p, data, mp4, rep, d, tl, boundaries, with_sound):
+def final_check(p, data, mp4, rep, d, tl, boundaries, with_sound, sample_film=False):
     I, fps = rep["info"], d["fps"]
-    res = {"measured": {}, "errors": [], "notes": []}
+    res = {"measured": {}, "errors": [], "warnings": [], "notes": []}
     vp = read_voice_profile(p, tl)   # voice warnings also machine-readable (Codex review 14)
     if vp is not None:
         res["voice_profile"] = {"file": "out/_build/voice-profile.json", **{k: vp[k] for k in ("ok", "evaluable", "warnings", "notes")}}
@@ -707,13 +774,26 @@ def final_check(p, data, mp4, rep, d, tl, boundaries, with_sound):
                 res["errors"].append(f"Loudness in the MP4 {L['integrated_lufs']} LUFS, target {LOUDNESS_TARGET} ± {LOUDNESS_TOLERANCE} LU")
             if L["true_peak_dbfs"] > TRUE_PEAK_MAX:
                 res["errors"].append(f"True peak in the MP4 {L['true_peak_dbfs']} dBTP, at most {TRUE_PEAK_MAX} dBTP")
-    # black and still frames (report only)
-    s = ff("-i", mp4, "-an", "-vf", "blackdetect=d=0.1:pix_th=0.10,freezedetect=n=-60dB:d=2", "-f", "null", "-", output=True)
+    # black frames and single holds (report only); the share of standing still (warning).
+    # freezedetect reports a hold once it has lasted d, measured from frame to frame; a hold that runs to the last frame
+    # is one frame short of its length there, so 15 frozen frames at the end of a 30 fps film went unseen (review 17).
+    # The detector therefore starts one and a half frames early, a hold without an end is closed at the last frame of the
+    # video (not at the container's length), and the real lengths, counted in frames, decide what counts.
+    one = den / num
+    s = ff("-i", mp4, "-an", "-vf", f"blackdetect=d=0.1:pix_th=0.10,freezedetect=n=-60dB:d={max(one, HOLD_FROM - 1.5 * one):.5f}",
+           "-f", "null", "-", output=True)
     black = re.findall(r"black_start:([\d.]+) black_end:([\d.]+)", s)
     frz_s = re.findall(r"freeze_start: ([\d.]+)", s)
     frz_e = re.findall(r"freeze_end: ([\d.]+)", s)
     res["measured"]["black"] = [[float(x), float(y)] for x, y in black]
-    res["measured"]["still_from_2s"] = [[float(x), float(frz_e[i]) if i < len(frz_e) else got["duration_s"]] for i, x in enumerate(frz_s)]
+    # back to whole frames: freezedetect prints times rounded to microseconds, and sums of them decided the warning wrongly
+    total = got["frames"] or round(got["duration_s"] / one)
+    at = lambda t: min(total, max(0, round(float(t) / one)))
+    found = [[at(x), at(frz_e[i]) if i < len(frz_e) else total] for i, x in enumerate(frz_s)]
+    res["measured"]["still_from_2s"] = [[round(a * one, 3), round(e * one, 3)] for a, e in found if e - a >= math.ceil(2 / one - 1e-9)]
+    st = res["measured"]["standing_still"] = standing_still(found, total, 1 / one, d, sample_film)
+    if st["warning"]:
+        res["warnings"].append(still_text(st))
     # seams between the parts: MP4 frames against freshly rendered reference frames
     seams = []
     ref_dir = p / "out" / "_build" / "seam"
@@ -884,6 +964,7 @@ def report(p, d, tl, rep, info, res, det, sheet_list, note=None, bal=None):
             z.append(f"- Seams of the parts rendered in parallel: {len(n)} checked, {sum(1 for x in n if not x['ok'])} conspicuous "
                      f"(MP4 frames against freshly rendered reference, 4 frames each).")
         z.append(f"- Black frame (blackdetect ≥ 0.1 s): {res['measured']['black'] or 'none'}; still frame (freezedetect ≥ 2 s): {res['measured']['still_from_2s'] or 'none'} (report only).")
+        z += still_lines(res)
         for f in res["errors"]:
             z.append(f"  - ERROR: {f}")
     if det:
@@ -975,10 +1056,13 @@ def cmd_check(p, a):
     if mp4.exists():
         # an existing MP4 is always measured against the timeline; without build.json only the part boundaries are missing
         build = json.loads(build_f.read_text(encoding="utf-8")) if build_f.exists() else {}
-        res = final_check(p, data, mp4, rep, d, tl, build.get("boundaries"), sound_expected(tl) or build.get("sound") == "sound.wav")
+        res = final_check(p, data, mp4, rep, d, tl, build.get("boundaries"), sound_expected(tl) or build.get("sound") == "sound.wav",
+                          sample_film=bool(nt))
         (p / "out" / "_build" / "final_check.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
         for f in res["errors"]:
             say("  ERROR " + f)
+        for f in res["warnings"]:
+            say("  WARNING " + f)
         for f in res["notes"]:
             say("  NOTE " + f)
     det = determinism(p, data, rep, d["fps"])
@@ -1042,7 +1126,7 @@ def cmd_render(p, a):
     poster = out / "poster.jpg"
     ff("-v", "error", "-i", mp4, "-vf", f"select='eq(n\\,{pn})'", "-frames:v", "1", "-q:v", "2", poster)
     say(f"MP4: {mp4} ({mp4.stat().st_size / 1e6:.2f} MB), rendering {dt:.1f} s, {reused} of {N} frames reused")
-    res = final_check(p, data, mp4, rep, d, tl, boundaries, with_sound)
+    res = final_check(p, data, mp4, rep, d, tl, boundaries, with_sound, sample_film=bool(nt))
     det = determinism(p, data, rep, fps)
     info = {"title": d["title"], "project": str(p), "width": d["width"], "height": d["height"], "fps": fps, "duration_s": tl["total"],
             "timeline": tl["source"], "sound": "sound.wav" if with_sound else f"silent ({'timeline silent' if tl.get('silent') else 'only estimated timeline'})",
@@ -1058,6 +1142,8 @@ def cmd_render(p, a):
     f = report(p, d, tl, rep, info, res, det, sl, note=nt, bal=bal)
     for x in res["errors"]:
         say("  ERROR " + x)
+    for x in res["warnings"]:
+        say("  WARNING " + x)
     say_balance(bal)
     print_determinism(det)
     for z in voice_profile_lines(p, tl):

@@ -62,7 +62,7 @@
    {"id": "hard_shadows", "name": "Hard shadows", "description": "Offset solid shadows under shapes and cards, no blur."}
   ],
   "motion": [
-   {"id": "calm", "name": "Calm", "description": "Soft entries (arrive), one thing at a time, hardly any camera."},
+   {"id": "calm", "name": "Calm", "description": "Soft entries (arrive), one thing at a time, a slow camera drift instead of camera moves. Calm is the manner, not the amount: every marker still changes something in the picture."},
    {"id": "springy", "name": "Springy", "description": "Overshoot and spring, elements jump in and settle."},
    {"id": "hard_cuts", "name": "Hard cuts on the beat", "description": "Hardly any entry animation; states change on a cut, the rhythm comes from the cuts."},
    {"id": "camera_move", "name": "Camera move", "description": "The camera travels through a world, transitions are movement instead of a fade."},

@@ -67,7 +67,7 @@ Self-reports of agents are not evidence. Every claim of a reviewer is reproduced
 
 ## What Lukas checks
 
-The running film with sound goes to Lukas together with a short list: what he should listen to (names with timestamps, per voice the biggest jumps from the voice profile with timestamps, music, mix), what he should see in playback (places where motion was only judged on strips), and which decisions are open. If there are three or more points or images belong to it, everything goes into a response artifact with embedded stills and answer fields.
+The running film with sound goes to Lukas together with a short list: what he should listen to (names with timestamps, per voice the biggest jumps from the voice profile with timestamps, whether the music fits the pace of the picture, mix), what he should see in playback (places where motion was only judged on strips), and which decisions are open. If there are three or more points or images belong to it, everything goes into a response artifact with embedded stills and answer fields.
 
 His answers go into the project with their reasons. Whatever he criticizes about motion or look is entered into this skill as a rule with a one-sentence why.
 
