@@ -1,6 +1,6 @@
 ---
 name: animation-video
-description: "Load before building a video or animation as code (HTML/JS scenes rendered frame by frame in headless Chromium, FFmpeg, AI voice, music): promo film, explainer, course lesson, short motion clip. Also before revising or reviewing one."
+description: "Load before building a video or animation as code (HTML/JS scenes rendered frame by frame in headless Chromium, FFmpeg, AI voice, music): explainer, course lesson, short motion clip, promo film. For a new promo film load the skill promo-film instead, if it is installed. Also before revising or reviewing a film built with this kit."
 ---
 
 # Video and animation as code
@@ -11,6 +11,7 @@ The technique was never the problem in our own films. They were weak where nobod
 
 ## First check whether this is the right tool
 
+- A new promo film: skill `promo-film`, if it is installed; it is only an order template, without this kit and these rules. This skill stays the route for promo films when Lukas names it or the film was built with this kit. Why: from one brief for one project two pairs of films were built, each pair by one model, and both times Lukas preferred the film built from the order alone, the second time after this skill had been revised for that reason (2026-12-21 and 2026-12-22). Other kinds of film have not been compared.
 - Filmed footage, photorealism or a video model: skill `agent-orchestration`, there the reference on image and video generation.
 - Spatial 3D scenes: skill `threejs-3d`; the render contract below applies there just the same.
 - An interactive page that stays in the browser and never becomes an MP4: normal frontend, this skill only for `references\motion.md`.
