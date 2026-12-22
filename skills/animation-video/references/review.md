@@ -12,9 +12,13 @@ Read this before the first complete render and before every delivery. The review
 
 In other people's projects an element was visible in the browser and in the still and missing in the MP4; a stutter survived all stills and measurements and only showed during playback. Therefore: images for final acceptance come from the finished MP4, and the running film always goes to Lukas.
 
+## A value is a diagnosis
+
+The checks find technical faults: text too small, too short, covered, cut off, too loud, stretches where nothing moves, and films in which many frames are sparse and off-center. They do not say whether the film works. A warning is understood before it is fixed: what in the picture causes it, and what would make the picture better? After the fix compare the sheets before and after, and only then the value. Why: in one film the share of sparse, off-center stills fell from 48 to 5 % because the objects moved toward the middle and the text got an underline; the median occupied area hardly changed, from 38 to 40 % (2026-12-21).
+
 ## Three zoom levels when looking
 
-1. **Sheet** (many small images): the shape of the whole. Per shot the start, the middle of the motion, the set state, the end. Questions: does every image have a center of gravity? Do the compositions change? Does the motif carry through?
+1. **Sheet** (many small images): the shape of the whole. Per shot the start, the middle of the motion, the set state, the end. Questions: does every image have a center of gravity? Do the compositions change, or does one arrangement fill most of the sheet? Does the motif carry through? In a film for something the viewer operates: with the narration imagined away, can you tell what goes in and what comes back?
 2. **Strip** (every frame of a moment): every seam from about 0.2 seconds before to 0.2 seconds after, and every key motion. Questions: how many frames does the motion last? Is every in-between frame orderly? Does anything of the old scene remain? Does an edge flash?
 3. **Crop** (full resolution): font edges, frame edges, textures, everything that looked suspicious on the sheet.
 

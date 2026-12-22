@@ -1,5 +1,5 @@
 {
- "note": "Axes of the look draw (film.py look). Every value can be built with HTML, CSS, SVG, canvas and the engine and keeps the fixed rules from references\\picture.md (contrast 4.5 to 1, minimum font size, margins, reading time). The axis shapes is the form language in which the film's motifs are drawn (references\\picture.md, Motifs come before the look); no value replaces them. As of 2026-12-21.",
+ "note": "Axes of the look draw (film.py look). Every value can be built with HTML, CSS, SVG, canvas and the engine and keeps the fixed rules from references\\picture.md (contrast 4.5 to 1, minimum font size, margins, reading time). The axis shapes is the form language in which the film's motifs are drawn (references\\picture.md, Motifs come before the look); no value replaces them. How a shot is arranged is no axis: it is decided per shot (references\\picture.md, Composition). As of 2026-12-22.",
  "axes": {
   "ground": [
    {"id": "warm_paper", "name": "Warm paper", "description": "An off-white, warm light as the ground; ink a warm dark instead of black."},
@@ -41,16 +41,6 @@
    {"id": "collage", "name": "Collage", "description": "Cut-out shapes with visible edges, scraps and offset layers (SVG masks or generated textures)."},
    {"id": "pixel_grid", "name": "Pixel grid", "description": "Everything built from the squares of a coarse grid, shapes grow cell by cell."},
    {"id": "pictograms", "name": "Pictograms", "description": "Uniform signs in the style of an isotype chart; quantities as rows of identical figures."}
-  ],
-  "composition": [
-   {"id": "left_edge", "name": "Left edge", "description": "All titles on one left edge, content to the right of it, plenty of air."},
-   {"id": "central", "name": "Central", "description": "One element in the centre of the frame, symmetrical, everything else steps back."},
-   {"id": "modular_grid", "name": "Modular grid", "description": "The frame is divided into 3 × 2 or 4 × 3 fields; content occupies fields and moves between them."},
-   {"id": "close_cropped", "name": "Close and large", "description": "One object fills the frame and may be cropped, text in the free corner inside the margins."},
-   {"id": "diagonal", "name": "Diagonal", "description": "The main axis runs at a slant from bottom left to top right, elements line up along it."},
-   {"id": "large_canvas", "name": "Large canvas", "description": "One world, much larger than the frame; every shot is a place on it."},
-   {"id": "side_by_side", "name": "Side by side", "description": "Two halves, left against right, every statement as a comparison."},
-   {"id": "deep_layers", "name": "Deep layers", "description": "Fore-, middle- and background with parallax, text on the middle layer."}
   ],
   "texture": [
    {"id": "smooth", "name": "Smooth", "description": "No texture, clean vector surfaces."},

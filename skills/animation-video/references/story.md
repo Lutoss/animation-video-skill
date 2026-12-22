@@ -35,6 +35,17 @@ Plan the length with slack: 50 to 55 seconds when 60 is the limit.
 
 A how-to film (the viewer has the product and wants to get something done with it) is a one-off that explains, with three differences. The problem is where the viewer is stuck, said from their seat: what they have in front of them and what they do not know how to begin. The product may be seen and named from the first frame, because the viewer came for it; what does not come before the problem is the first step. And the weights shift: the hook shows the finished result the steps lead to, the turn is the sentence that makes the way look short (three steps, ten minutes), and the proof takes most of the runtime, one step per shot, each with what the viewer does and what they see afterwards. The storyboard marks hook, problem and turn with their second as in every one-off. Why: the rule above would forbid the title of such a film; written ahead of the first how-to film built with this kit and not yet tried on one (2026-12-21).
 
+## Show the tool at work
+
+If a one-off promotes or explains something the viewer operates (an app, an agent, a command, a device), it shows at least one complete exchange: what a person puts in, word for word; what comes back, with its actual content; and what that changes for them. The storyboard marks this shot with its second and quotes input and answer.
+
+- A name for the kind of answer is not an answer. To "What do I cook tonight?" the words "recipe and shopping list" only repeat the question; "Lentil curry, 25 minutes, coconut milk is missing" answers it.
+- The answer is one the product really gives, from its documentation or a real run: shortened, not invented, and marked as an example where the values are made up ("Truth").
+- The picture shows the exchange happening: the input arrives, something acts on it, the result appears. A symbol beside the words does not show it.
+- This shot gets the reading time its text needs, and the rule under "Narration" that the screen shows only the one word does not apply to it. The limit of about 25 words on screen does.
+
+Why: of two films built from one brief for the same tool, the weaker one answered the viewer's question with the names of two categories, although its builder had read the real answer in the product's own files; the stronger one showed the answer, and the viewer could try the product in their head (2026-12-21, a reviewer's reading that Lukas adopted on 2026-12-22).
+
 ## Reads
 
 A **read** is one thing the viewer has to understand: read a word, recognize an object, notice a change, connect a cause with its effect. Reads are the unit a film is planned in.
@@ -52,7 +63,7 @@ A text file or table, one row per shot:
 |---|---|
 | Marker | The spoken word (or the beat) at which the shot begins |
 | Part | Hook, tension (the problem), turn, proof, resolution or close: the job of the shot. The first shot of hook, tension and turn carries its second |
-| Picture | What is visible, described as the set state |
+| Picture | What is visible, described as the set state, and how the shot is arranged (`picture.md`, "Composition") |
 | Reads | Numbered, with duration |
 | Motion | What moves and why; what stays still |
 | Transition in | Kind and visible cause (see `motion.md`) |
@@ -68,7 +79,7 @@ Do not name a marker `{start}`, `{visible}` or `{end}`. Why: these names are the
 
 - Pace for planning: about 145 words per minute, so about 2.4 words per second. 55 seconds carry 95 to 115 words.
 - Every line passes the deletion test: if it is missing, something is missing.
-- On-screen text does not repeat the spoken sentence word for word; it shows the one word, number or image the sentence means. Number and punchline appear with their spoken word, never before it at the start of the sentence (in the trial lesson the punchline was on screen up to 6.5 seconds too early).
+- On-screen text does not repeat the spoken sentence word for word; it shows the one word, number or image the sentence means (exception: the exchange in "Show the tool at work"). Number and punchline appear with their spoken word, never before it at the start of the sentence (in the trial lesson the punchline was on screen up to 6.5 seconds too early).
 - Proper names with uncertain pronunciation go at the end of a sentence before a pause, or only on screen (reason in `sound.md`).
 - Build sentences so that takes of 30 to 60 words result; no segment under about 12 words.
 - Write out numbers in the narration.

@@ -63,7 +63,7 @@ This is a checklist, not legal advice; whatever is unclear goes to Lukas as an o
 - Delivery note per `review.md` (measured, looked at in images, checked by no one).
 - Cost log with total and marked estimates.
 - `sources.md`.
-- `look.md` (seed, candidates, carries/does not carry with reason per candidate, drawn choice, deviations) and the register line for `kit\look\used.json` (film, date, the id per axis), which the lead enters after delivery (`picture.md`, "Register").
+- `look.md` (seed, candidates, what each does for the film, choice with its reason, deviations) and the register line for `kit\look\used.json` (film, date, the id per axis), which the lead enters after delivery (`picture.md`, "Register").
 - The list for Lukas: what he should listen to and see in playback, which decisions are open.
 - The project itself stays buildable: one command rebuilds the film, without paid calls, as long as text and voice stay the same.
 

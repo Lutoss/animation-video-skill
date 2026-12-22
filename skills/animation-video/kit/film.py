@@ -4,7 +4,7 @@
                                                         template\\series\\), copy the tools, npm install
   python -X utf8 tools\\film.py look [--seed N] [--count 3] [--redraw] [--given ground,music]   free: look draw from
                                                         look\\axes.json into look-draw.json; --given: axes the brief fixes
-  python -X utf8 tools\\film.py look --choose 1,3                     free: draws the choice among the candidates that carry
+  python -X utf8 tools\\film.py look --choose 2 --reason agent       free: records the choice (or --choose none: one new draw)
   python -X utf8 tools\\film.py preview          free: script, timeline (the finished timeline.json if sound.py status reports
                                                 it current, otherwise the estimate of sound.py preview), page check, sheets
   python -X utf8 tools\\film.py check [--page-only]   page check and sheets with the best timeline; final check on an existing MP4 (not with --page-only)
@@ -46,8 +46,7 @@ TEMPLATE = HERE / "template"
 LOOK = HERE / "look"
 LOOK_MIN_DIFFERENT, LOOK_MAX_SAME_REGISTER, LOOK_ATTEMPTS = 5, 3, 20000
 LOOK_LOCKED_AXES, LOOK_LOCKED_LAST = ("ground", "type", "music"), 2   # most visible axes: no value of the last two looks
-LOOK_REASONS = {"single": "only this one carries the idea", "lukas": "Lukas chose",
-                "agent": "agent's decision after the second draw, reasoning in look.md"}
+LOOK_REASONS = {"agent": "the agent chose, reason in look.md", "lukas": "Lukas chose"}
 TRANSITIONS = {"cut", "fade", "push", "wipe", "iris", "zoom"}
 DIRECTIONS = {"left", "right", "up", "down"}
 CHECK_NAMES = {"margin", "overlap", "font_size", "fallback_font", "reading_time", "empty_first_frame", "empty", "still", "words", "leftover", "font_file", "measurable", "canvas_only", "balance", "standing_still"}
@@ -1379,9 +1378,6 @@ def given_axes(text, axes):
     unknown = [n for n in names if n not in axes]
     if unknown:
         raise Abort(f"--given: unknown axis {', '.join(unknown)}; the axes in look\\axes.json are {', '.join(axes)}")
-    if set(names) == set(axes):
-        raise Abort(f"--given names all {len(axes)} axes: there is nothing to draw. Then look.md holds the look from the "
-                    "brief, without film.py look and without look-draw.json")
     return [ax for ax in axes if ax in names]
 
 
@@ -1415,54 +1411,52 @@ def draw_look(axes, reg, seed, count, given=()):
 
 
 def choose_look(p, a):
-    """Choice among the candidates that carry the idea (the agent's judgement or Lukas' choice): the script draws one of them
-    with the seed of the draw and writes it to look-draw.json. Why: in two of two trial runs, two agents chose the same look
-    type with the same reasoning from different draws; the chance was in the draw, the preference in the choice."""
+    """Records the choice among the drawn candidates: the agent's, with its reason in look.md, or Lukas'. The draw proposes
+    three directions, it does not pick the winner (until 2026-12-22 the script drew it with the seed)."""
     target = p / "look-draw.json"
     if not target.exists():
         raise Abort(f"{target} missing; run film.py look first")
     draw = json.loads(target.read_text(encoding="utf-8"))
     if draw.get("choice"):
         raise Abort(f"{target} already holds a choice ({draw['choice']}); nothing changed. New draw: film.py look --redraw")
-    had_none = any((x.get("choice") or {}).get("reason") == "none" for x in [draw] + [json.loads(f.read_text(encoding="utf-8")) for f in earlier_draws(p)])
-    if a.reason == "agent" and not had_none:   # agent's choice only after the second draw (Codex review 14b)
-        raise Abort("--reason agent applies only once none carried (--choose none); nothing written. "
-                    "Before that: --choose <numbers> with the candidates that carry, or Lukas' choice with --reason lukas")
-    if a.choose.strip() == "none":   # none carries: draw again at most once per project, then the agent decides
-        if had_none:
-            raise Abort("Already drew again once because none carried; nothing written. Now you decide with "
-                        "a reason in look.md and record the choice: film.py look --choose <one number> --reason agent")
+    # a draw from before an axis left axes.json (composition, 2026-12-22): choosing from it would record that axis as part of the look
+    axes, given = load_look()[0], draw.get("given") or []
+    gone = sorted(({ax for k in draw["candidates"] for ax in k["axes"]} | set(given)) - set(axes))
+    if gone:
+        keep = [ax for ax in given if ax in axes]
+        raise Abort(f"{target} was drawn with {', '.join(gone)}, no longer an axis in look\\axes.json; nothing written. "
+                    + ("The brief gives all other axes: there is nothing left to draw, look.md holds the look from the brief."
+                       if len(keep) == len(axes) else
+                       f"Draw again for the same project ({p}): film.py look --redraw --given {','.join(keep) or 'none'}"))
+    if a.choose.strip() == "none":   # none carries: draw again at most once per project, then one of the candidates is chosen
+        if any((json.loads(f.read_text(encoding="utf-8")).get("choice") or {}).get("reason") == "none" for f in earlier_draws(p)):
+            raise Abort("Already drew again once because none carried; nothing written. Now choose the best candidate, say in look.md "
+                        "what is missing, and record it: film.py look --choose <number> --reason agent")
         if a.reason:
-            raise Abort("--reason applies only to a single number")
+            raise Abort("--reason applies only to a number")
         say("None carries the idea: new draw (once).")
         # the old draw is only marked when it is set aside, i.e. only once the new one is drawn
         # the axes the brief fixes stay fixed in the new draw (--redraw takes them from look-draw.json)
         return cmd_look(p, argparse.Namespace(**{**vars(a), "choose": None, "redraw": True, "given": None}),
-                        old_choice={"carry": [], "number": None, "drawn": False, "reason": "none"})
+                        old_choice={"number": None, "reason": "none"})
     try:
-        carry = sorted({int(x) for x in a.choose.split(",") if x.strip()})
+        number = int(a.choose)
     except ValueError:
-        raise Abort(f"--choose expects numbers with commas, such as 1,3, or none (got: {a.choose})")
+        raise Abort(f"--choose expects one number, such as 2, or none (got: {a.choose})")
     numbers = [k["number"] for k in draw["candidates"]]
-    wrong = [n for n in carry if n not in numbers]
-    if not carry or wrong:
-        raise Abort(f"--choose: candidates {numbers} exist, not {wrong or a.choose}")
-    if len(carry) == 1 and a.reason not in LOOK_REASONS:
-        raise Abort(f"--choose with one number needs --reason: {', '.join(f'{k} ({v})' for k, v in LOOK_REASONS.items())}")
-    if len(carry) > 1 and a.reason:
-        raise Abort("--reason applies only to a single number; among several the script draws")
-    # the salt "/wahl" stays German on purpose: changing it would change which candidate the same seed draws
-    number = carry[0] if len(carry) == 1 else random.Random(f"{draw['seed']}/wahl").choice(carry)
-    draw["choice"] = {"carry": carry, "number": number, "drawn": len(carry) > 1, "reason": a.reason or "drawn"}
+    if number not in numbers:
+        raise Abort(f"--choose: candidates {numbers} exist, not {number}")
+    if a.reason not in LOOK_REASONS:
+        raise Abort(f"--choose with a number needs --reason: {', '.join(f'{k} ({v})' for k, v in LOOK_REASONS.items())}")
+    draw["choice"] = {"number": number, "reason": a.reason}
     target.write_text(json.dumps(draw, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     k = next(x for x in draw["candidates"] if x["number"] == number)
-    say(f"Carry the idea: {', '.join(map(str, carry))}. " + (f"Drawn with seed {draw['seed']}: candidate {number}" if len(carry) > 1
-        else f"Candidate {number}: {LOOK_REASONS[a.reason]}"))
+    say(f"Candidate {number}: {LOOK_REASONS[a.reason]}")
     for ax, w in k["axes"].items():
         say(f"  {ax}: {w['name']} ({w['id']})")
     for ax in draw.get("given") or []:
         say(f"  {ax}: from the brief")
-    say(f"Written: {target} (choice). In look.md: per candidate carries/does not carry with a one-sentence reason, then this choice.")
+    say(f"Written: {target} (choice). In look.md: what each candidate does for this film, and why this one beats the others.")
     return 0
 
 
@@ -1493,6 +1487,9 @@ def cmd_look(p, a, old_choice=None):
     else:
         given, source = [], None
     drawn = [ax for ax in axes if ax not in given]
+    if not drawn:   # also when --redraw takes them from the previous draw (Codex review 20)
+        raise Abort(f"All {len(axes)} axes are given: there is nothing to draw. Then look.md holds the look from the "
+                    "brief, without film.py look and without look-draw.json")
     if a.count < 1:
         raise Abort("--count must be at least 1")
     if not p.is_dir():
@@ -1538,7 +1535,7 @@ def cmd_look(p, a, old_choice=None):
         say(f"\nOld version: {old}")
     target.write_text(json.dumps(draw, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     say(f"\nWritten: {target}\nNext: per candidate one keyframe of the same key moment (look trial in look-trial\\), "
-        "per candidate carries/does not carry with a one-sentence reason in look.md, then film.py look --choose <numbers> (references\\picture.md, \"The look comes from the material and from the draw\").")
+        "in look.md what each does for this film, then film.py look --choose <number> --reason agent (references\\picture.md, \"The look comes from the material and from the draw\").")
     return 0
 
 
@@ -1625,8 +1622,8 @@ def main():
     x = sp.add_parser("look", help="free: draw a look (look-draw.json in the project)")
     x.add_argument("--seed", type=int, help="same seed, same files: same draw (default: from the operating system)")
     x.add_argument("--count", type=int, default=3); x.add_argument("--redraw", action="store_true", help="set an existing look-draw.json aside as look-draw.old-<n>.json (never overwritten)")
-    x.add_argument("--choose", metavar="1,3", help="candidates that carry the idea; the script draws one of them with the seed")
-    x.add_argument("--reason", choices=["single", "lukas", "agent"], help="required with a single number: why this one")
+    x.add_argument("--choose", metavar="2", help="number of the chosen candidate, with --reason; none: no candidate carries the idea, one new draw")
+    x.add_argument("--reason", choices=list(LOOK_REASONS), help="required with a number: who chose (the agent's reason stands in look.md)")
     x.add_argument("--given", metavar="ground,music", help="axes the brief fixes: not drawn, recorded as given in look-draw.json. "
                    "--redraw and --choose none keep the given axes of the previous draw; --given on --redraw replaces them, "
                    "--given none draws all axes")

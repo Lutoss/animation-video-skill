@@ -15,12 +15,12 @@ NOTE = "Note: style.css still carries the template's placeholder look; develop t
 # register at the time of Codex review 14 (two films), for tests that expect concrete draws of a seed
 REGISTER_14 = [
     {"film": "Explainer animation-video", "date": "2026-12-11", "ground": "warm_paper", "palette": "one_accent",
-     "type": "grotesque_serif_quote", "shapes": "technical_drawing", "composition": "left_edge", "texture": "paper_grain",
+     "type": "grotesque_serif_quote", "shapes": "technical_drawing", "texture": "paper_grain",
      "motion": "camera_move", "music": "felt_piano"},
     {"film": "Explainer for a second project", "date": "2026-12-11", "ground": "warm_paper", "palette": "complementary_pair",
-     "type": "grotesque_serif_quote", "shapes": "cards_interface", "composition": "left_edge", "texture": "paper_grain",
+     "type": "grotesque_serif_quote", "shapes": "cards_interface", "texture": "paper_grain",
      "motion": "calm", "music": "felt_piano"}]
-AXES = ["ground", "palette", "type", "shapes", "composition", "texture", "motion", "music"]
+AXES = ["ground", "palette", "type", "shapes", "texture", "motion", "music"]
 
 
 def text_color(text):
@@ -103,6 +103,7 @@ class LookDraw(unittest.TestCase):
             r = look(p, "--seed", "11", "--redraw")
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn("seed 11", r.stdout)
+            self.assertEqual(draw(p)["seed"], 11)
         without_round = lambda x: {k: v for k, v in x.items() if k != "round"}   # round counts the draws per project
         self.assertEqual(without_round(draw(self.p)), without_round(draw(q)))
         self.assertEqual(draw(q)["seed"], 11)
@@ -125,9 +126,11 @@ class LookDraw(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         seed = draw(self.p)["seed"]
         self.assertIn(f"seed {seed} (from the operating system)", r.stdout)
-        first = draw(self.p)["candidates"]
+        first = draw(self.p)
         r = look(self.p, "--seed", str(seed), "--redraw")
-        self.assertEqual(draw(self.p)["candidates"], first)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(draw(self.p)["round"], first["round"] + 1)      # really drawn again, not left in place
+        self.assertEqual(draw(self.p)["candidates"], first["candidates"])
 
     def test_distances_over_many_seeds(self):
         for seed in range(100, 140):
@@ -157,12 +160,12 @@ class LookDraw(unittest.TestCase):
         self.assertEqual(draw(self.p)["seed"], 6)
 
     def test_impossible_draw_aborts_with_reason(self):
-        """eight axes with two values each: at most 4 candidates differ pairwise in 5 axes, 5 never work"""
+        """seven axes with two values each: at most 2 candidates differ pairwise in 5 axes, 3 never work"""
         q = fresh("narrow")
         w = lambda i: {"id": f"w{i}", "name": f"Value {i}", "description": "Sample."}
         (q / "tools" / "look" / "axes.json").write_text(json.dumps({"axes": {ax: [w(0), w(1)] for ax in AXES}}), encoding="utf-8")
         (q / "tools" / "look" / "used.json").write_text(json.dumps({"looks": []}), encoding="utf-8")
-        r = look(q, "--seed", "1", "--count", "5")
+        r = look(q, "--seed", "1", "--count", "3")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("after 20000 attempts only", r.stderr)
         self.assertIn("--count", r.stderr)
@@ -170,63 +173,49 @@ class LookDraw(unittest.TestCase):
 
 
 class Choice(unittest.TestCase):
-    """The choice is drawn (film.py look --choose): the agent only says which candidates carry (2026-12-13)."""
+    """The draw proposes, the agent or Lukas chooses (film.py look --choose <number> --reason …). Until 2026-12-22 the script
+    drew the winner among the candidates that carry."""
 
-    def test_choice_among_the_carrying_ones_with_seed(self):
-        p, q = fresh("choice"), fresh("choice two")
-        chosen = []
-        for x in (p, q):
-            self.assertEqual(look(x, "--seed", "21").returncode, 0)
-            r = look(x, "--choose", "1,3")
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            w = draw(x)["choice"]
-            self.assertEqual(w["carry"], [1, 3])
-            self.assertIn(w["number"], (1, 3))
-            self.assertIn(f"Drawn with seed 21: candidate {w['number']}", r.stdout)
-            chosen.append(w["number"])
-        self.assertEqual(chosen[0], chosen[1])   # same seed, same choice
-        # over many seeds both carrying candidates occur, never another one
-        hits = set()
-        for seed in range(30, 50):
-            look(p, "--seed", str(seed), "--redraw")
-            self.assertEqual(look(p, "--choose", "1,3").returncode, 0)
-            hits.add(draw(p)["choice"]["number"])
-        self.assertEqual(hits, {1, 3})
+    def test_agent_chooses_in_the_first_draw(self):
+        p = fresh("choice agent")
+        self.assertEqual(look(p, "--seed", "21").returncode, 0)
+        candidate = draw(p)["candidates"][2]
+        r = look(p, "--choose", "3", "--reason", "agent")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(draw(p)["choice"], {"number": 3, "reason": "agent"})
+        self.assertIn("Candidate 3: the agent chose, reason in look.md", r.stdout)
+        self.assertIn(f"ground: {candidate['axes']['ground']['name']}", r.stdout)
+        self.assertEqual(draw(p)["candidates"][2], candidate)
 
-    def test_if_only_one_carries_it_is_that_one(self):
-        p = fresh("choice single")
+    def test_lukas_chooses_and_a_choice_stays(self):
+        p = fresh("choice lukas")
         look(p, "--seed", "4")
-        r = look(p, "--choose", "2")
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)  # one number without a reason: nothing written
-        self.assertIn("needs --reason", r.stderr)
-        self.assertNotIn("choice", draw(p))
         r = look(p, "--choose", "2", "--reason", "lukas")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertEqual(draw(p)["choice"], {"carry": [2], "number": 2, "drawn": False, "reason": "lukas"})
+        self.assertEqual(draw(p)["choice"], {"number": 2, "reason": "lukas"})
         self.assertIn("Candidate 2: Lukas chose", r.stdout)
-        r = look(p, "--choose", "1,2")
+        r = look(p, "--choose", "1", "--reason", "agent")
         self.assertEqual(r.returncode, 1)
         self.assertIn("already holds a choice", r.stderr)
         self.assertEqual(draw(p)["choice"]["number"], 2)
 
-    def test_agent_choice_only_after_second_draw(self):
-        """Codex review 14b: --reason agent in the first draw then blocked Lukas' choice"""
-        p = fresh("choice agent")
-        look(p, "--seed", "4")
-        r = look(p, "--choose", "1", "--reason", "agent")
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn("--reason agent applies only", r.stderr)
-        self.assertNotIn("choice", draw(p))
-        r = look(p, "--choose", "2", "--reason", "lukas")                 # Lukas' choice stays possible
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-
-    def test_wrong_number_aborts(self):
+    def test_choice_needs_one_existing_number_and_a_reason(self):
         p = fresh("choice wrong")
+        r = look(p, "--choose", "2", "--reason", "agent")                 # nothing drawn yet
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("run film.py look first", r.stderr)
+        self.assertFalse((p / "look-draw.json").exists())
         look(p, "--seed", "4")
-        r = look(p, "--choose", "1,7")
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("not [7]", r.stderr)
+        r = look(p, "--choose", "2", "--reason", "single")                # gone since 2026-12-22
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertNotIn("choice", draw(p))
+        for args, message in ((("2",), "needs --reason"), (("1,3",), "expects one number"), (("7", "--reason", "agent"), "candidates [1, 2, 3] exist, not 7"),
+                              (("1,3", "--reason", "agent"), "expects one number"), (("none", "--reason", "agent"), "applies only to a number")):
+            r = look(p, "--choose", *args)
+            self.assertEqual(r.returncode, 1, (args, r.stdout + r.stderr))
+            self.assertIn(message, r.stderr, args)
+            self.assertNotIn("choice", draw(p), args)
+        self.assertFalse(list(p.glob("look-draw.old-*.json")))
 
     def test_if_none_carries_at_most_one_redraw(self):
         p = fresh("choice none")
@@ -237,7 +226,7 @@ class Choice(unittest.TestCase):
         self.assertEqual((draw(p)["round"], draw(p)["seed"]), (2, 5))
         self.assertIn("Round 2", r.stdout)
         first = json.loads((p / "look-draw.old-1.json").read_text(encoding="utf-8"))
-        self.assertEqual((first["seed"], first["choice"]["reason"]), (4, "none"))   # the first draw stays with its verdict
+        self.assertEqual((first["seed"], first["choice"]), (4, {"number": None, "reason": "none"}))   # the first draw stays with its verdict
         r = look(p, "--choose", "none")
         self.assertEqual(r.returncode, 1)
         self.assertIn("Already drew again once", r.stderr)
@@ -251,8 +240,78 @@ class Choice(unittest.TestCase):
         r = look(p, "--choose", "none")
         self.assertEqual(r.returncode, 1)
         self.assertIn("Already drew again once", r.stderr)
-        self.assertEqual(look(p, "--choose", "3", "--reason", "agent").returncode, 0)   # then the agent decides and records it
-        self.assertEqual(draw(p)["choice"]["reason"], "agent")
+        self.assertEqual(look(p, "--choose", "3", "--reason", "agent").returncode, 0)   # then the best candidate is chosen
+        self.assertEqual(draw(p)["choice"], {"number": 3, "reason": "agent"})
+
+
+class OldDraw(unittest.TestCase):
+    """Draws from before 2026-12-22, when composition was an axis (Codex review 20)"""
+
+    def old(self, name, given=()):
+        p = fresh(name)
+        args = ("--given", ",".join(given)) if given else ()
+        self.assertEqual(look(p, "--seed", "8", *args).returncode, 0)
+        d = draw(p)
+        for k in d["candidates"]:
+            k["axes"]["composition"] = {"id": "close_cropped", "name": "Close and large", "description": "Sample."}
+        (p / "look-draw.json").write_text(json.dumps(d), encoding="utf-8")
+        return p
+
+    def test_no_choice_from_a_draw_with_a_former_axis(self):
+        p = self.old("old draw", ["music"])
+        before = (p / "look-draw.json").read_bytes()
+        for args in (("1", "--reason", "agent"), ("none",)):
+            r = look(p, "--choose", *args)
+            self.assertEqual(r.returncode, 1, (args, r.stdout + r.stderr))
+            self.assertIn("was drawn with composition", r.stderr)
+            self.assertIn(f"for the same project ({p}): film.py look --redraw --given music", r.stderr)
+            self.assertEqual((p / "look-draw.json").read_bytes(), before)
+        r = look(p, "--redraw", "--given", "music")                        # the command it names works
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(list(ids(draw(p)["candidates"][0])), [ax for ax in AXES if ax != "music"])
+        self.assertEqual(look(p, "--choose", "1", "--reason", "agent").returncode, 0)
+
+    def test_former_axis_as_given(self):
+        p = self.old("old given")
+        d = draw(p)
+        for k in d["candidates"]:
+            del k["axes"]["composition"], k["axes"]["music"]
+        d["given"] = ["composition", "music"]
+        (p / "look-draw.json").write_text(json.dumps(d), encoding="utf-8")
+        r = look(p, "--choose", "none")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("film.py look --redraw --given music", r.stderr)
+
+    def test_all_axes_given_by_the_previous_draw(self):
+        """seven given axes were a valid draw while composition was free; --redraw takes them over and has nothing to draw"""
+        p = self.old("old all given")
+        d = draw(p)
+        d["given"] = AXES
+        for k in d["candidates"]:
+            k["axes"] = {"composition": k["axes"]["composition"]}
+        (p / "look-draw.json").write_text(json.dumps(d), encoding="utf-8")
+        before = (p / "look-draw.json").read_bytes()
+        for args in ((), ("--count", "1")):
+            r = look(p, "--redraw", *args)
+            self.assertEqual(r.returncode, 1, (args, r.stdout + r.stderr))
+            self.assertIn("nothing to draw", r.stderr)
+            self.assertEqual((p / "look-draw.json").read_bytes(), before)
+        for args in (("1", "--reason", "agent"), ("none",)):               # no command that only leads to the abort above
+            r = look(p, "--choose", *args)
+            self.assertEqual(r.returncode, 1, (args, r.stdout + r.stderr))
+            self.assertIn("nothing left to draw", r.stderr)
+            self.assertNotIn("--redraw", r.stderr)
+            self.assertEqual((p / "look-draw.json").read_bytes(), before)
+
+    def test_recorded_choice_of_an_old_draw_stays(self):
+        p = self.old("old choice")
+        d = draw(p)
+        d["choice"] = {"carry": [1, 2], "number": 1, "drawn": True, "reason": "drawn"}
+        (p / "look-draw.json").write_text(json.dumps(d), encoding="utf-8")
+        r = look(p, "--choose", "2", "--reason", "agent")
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("already holds a choice", r.stderr)
+        self.assertEqual(draw(p)["choice"], d["choice"])
 
 
 class Lock(unittest.TestCase):
@@ -318,9 +377,9 @@ class Given(unittest.TestCase):
                 for e in register:                                       # register only over the drawn axes
                     self.assertLessEqual(sum(k[x] == e[x] for x in drawn), 3, (seed, k, e["film"]))
             for a, b in combinations(cand, 2):
-                self.assertGreaterEqual(sum(a[x] != b[x] for x in drawn), 5, (seed, a, b))
+                self.assertGreaterEqual(sum(a[x] != b[x] for x in drawn), 4, (seed, a, b))
         self.assertIn("From the brief, not drawn: ground, music", r.stdout)
-        self.assertIn("differ in at least 5 of 6 drawn axes", r.stdout)
+        self.assertIn("differ in at least 4 of 5 drawn axes", r.stdout)
         self.assertIn("type without a value of the last 2 looks", r.stdout)
         self.assertIn("--given ground,music", r.stdout)                 # the command for the same draw again
 
@@ -335,10 +394,10 @@ class Given(unittest.TestCase):
         self.assertIn("motion", draw(q)["candidates"][0]["axes"])
 
     def test_without_given_the_draw_stays_as_before(self):
-        """same seed without --given: the candidates of the seeds reported in Codex review 14 (no "given" key)"""
+        """same seed without --given: a fixed register and seed give a fixed candidate (no "given" key)"""
         p = fresh("given none")
         (p / "tools" / "look" / "used.json").write_text(json.dumps({"looks": REGISTER_14}, ensure_ascii=False), encoding="utf-8")
-        self.assertEqual(look(p, "--seed", "12").returncode, 0)
+        self.assertEqual(look(p, "--seed", "74").returncode, 0)
         self.assertNotIn("given", draw(p))
         k = ids(draw(p)["candidates"][1])
         self.assertEqual((k["ground"], k["palette"]), ("cool_white", "neon"))
@@ -423,15 +482,16 @@ class Given(unittest.TestCase):
     def test_choose_keeps_the_given_axes(self):
         p = fresh("given choose")
         self.assertEqual(look(p, "--seed", "4", "--given", "music").returncode, 0)
-        r = look(p, "--choose", "1,2", "--given", "music")
+        r = look(p, "--choose", "1", "--given", "music")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("--given belongs to the draw", r.stderr)
         r = look(p, "--choose", "none", "--seed", "5")              # the new draw keeps the axes of the brief
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual((draw(p)["seed"], draw(p)["given"]), (5, ["music"]))
-        r = look(p, "--choose", "2", "--reason", "single")
+        r = look(p, "--choose", "2", "--reason", "agent")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("music: from the brief", r.stdout)
+        self.assertEqual((draw(p)["choice"], draw(p)["given"]), ({"number": 2, "reason": "agent"}, ["music"]))
 
 
 class ColorPairs(unittest.TestCase):
@@ -463,11 +523,12 @@ class ColorPairs(unittest.TestCase):
         self.assertFalse(contradiction("light", "Neon: white type only"))
         self.assertFalse(contradiction("light", "Print: on a light ground dark text, on a dark ground white type"))
 
-    def test_reported_seeds(self):
+    def test_reported_pairs(self):
+        """the two pairs of the report; seeds chosen anew when composition left the axes (2026-12-22)"""
         p = fresh("color pairs")
         # own fixed register (state of the report): a new entry in used.json changes the draws (Codex review 14b)
         (p / "tools" / "look" / "used.json").write_text(json.dumps({"looks": REGISTER_14}, ensure_ascii=False), encoding="utf-8")
-        for seed, ground, palette in ((12, "cool_white", "neon"), (19, "deep_night", "process_colors")):
+        for seed, ground, palette in ((74, "cool_white", "neon"), (218, "deep_night", "process_colors")):
             self.assertEqual(look(p, "--seed", str(seed), "--redraw").returncode, 0)
             k = ids(draw(p)["candidates"][1])
             self.assertEqual((k["ground"], k["palette"]), (ground, palette))   # the pair still occurs ...
